@@ -87,10 +87,26 @@ class SemanticAnalyser:
 
     def analyse(self, ast: Dict[str, Any]) -> Dict[str, Any]:
         global_scope = Scope("global")
-        # Pre-populate with declared functions so forward-calls work
+        # Pre-populate with declared functions so forward-calls work,
+        # and check for duplicate function definitions.
+        seen_functions: set = set()
         for fn in ast.get("functions", []):
             if fn and fn.get("name"):
-                global_scope.declare(fn["name"], {"dataType": fn.get("returnType", "?"), "kind": "function"})
+                name = fn["name"]
+                if name in seen_functions:
+                    if name == "main":
+                        self._error("'main' function defined more than once — a program can only have one entry point")
+                    else:
+                        self._error(f"Function '{name}' is defined more than once")
+                else:
+                    seen_functions.add(name)
+                    # Store (return_type, [param_types]) for argument type checking
+                    param_types = [p.get("dataType", "?") for p in fn.get("params", [])]
+                    global_scope.declare(name, {
+                        "dataType":   fn.get("returnType", "?"),
+                        "kind":       "function",
+                        "paramTypes": param_types,
+                    })
 
         includes = ast.get("includes", [])
         using_std = any(
@@ -350,9 +366,36 @@ class SemanticAnalyser:
             return self._check_expr(expr.get("operand"), scope)
 
         if kind == "FuncCall":
-            fn_sym = scope.lookup(expr.get("name", ""))
-            for arg in expr.get("args", []):
-                self._check_expr(arg, scope)
+            fn_name = expr.get("name", "")
+            fn_sym  = scope.lookup(fn_name)
+            args    = expr.get("args", [])
+
+            # Check argument count
+            if fn_sym and fn_sym.get("kind") == "function":
+                param_types = fn_sym.get("paramTypes", [])
+                expected_count = len(param_types)
+                if len(args) != expected_count:
+                    self._error(
+                        f"Function '{fn_name}()' expects {expected_count} "
+                        f"argument{'s' if expected_count != 1 else ''}, "
+                        f"got {len(args)}"
+                    )
+                else:
+                    # Check each argument type against the expected parameter type
+                    for i, (arg, expected_type) in enumerate(zip(args, param_types)):
+                        arg_type = self._check_expr(arg, scope)
+                        if (arg_type != "unknown" and expected_type != "?"
+                                and not _types_compatible(expected_type, arg_type)):
+                            self._error(
+                                f"Type error in call to '{fn_name}()': "
+                                f"argument {i + 1} expects '{expected_type}', "
+                                f"got '{arg_type}'"
+                            )
+            else:
+                # Unknown function — just walk args for undeclared-variable checks
+                for arg in args:
+                    self._check_expr(arg, scope)
+
             return fn_sym.get("dataType", "unknown") if fn_sym else "unknown"
 
         return "unknown"

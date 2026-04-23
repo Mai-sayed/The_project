@@ -1100,6 +1100,11 @@ class Parser {
         const decl = this.parseVarDecl();
         if (decl) decls.push(decl);
       } else {
+        // Unrecognized token at top level — report and skip
+        this.errors.push({
+          msg: `Syntax error: unexpected token '${t.value}' at top level — expected a type, function definition, or preprocessor directive`,
+          line: t.line, col: t.col
+        });
         this.skipToNextStatement();
       }
     }
@@ -1697,12 +1702,37 @@ function semanticAnalysis(ast, originalTokens) {
         if (!errors.some(e => e.msg.includes(`Undeclared function '${node.name}'`))) {
           errors.push({ msg: `Undeclared function '${node.name}()'`, line: node.lineNo || ln });
         }
-      } else if (funcDef && funcDef[0] !== node.args.length) {
-        if (!errors.some(e => e.msg.includes(`expects ${funcDef[0]} argument`))) {
-          errors.push({ msg: `Function '${node.name}()' expects ${funcDef[0]} argument${funcDef[0]!==1?'s':''}, got ${node.args.length}`, line: node.lineNo || ln });
+      } else if (funcDef) {
+        const [expectedCount, returnType, paramTypes] = funcDef;
+        if (expectedCount !== node.args.length) {
+          if (!errors.some(e => e.msg.includes(`expects ${expectedCount} argument`))) {
+            errors.push({ msg: `Function '${node.name}()' expects ${expectedCount} argument${expectedCount!==1?'s':''}, got ${node.args.length}`, line: node.lineNo || ln });
+          }
+        } else if (paramTypes && depth < 50) {
+          // Check each argument type against the expected parameter type
+          node.args.forEach((arg, i) => {
+            const argType = checkExpr(arg, scope, declared, depth + 1);
+            const expectedType = paramTypes[i];
+            if (argType !== 'unknown' && expectedType && expectedType !== '?') {
+              const numericTypes = ['int','float','double'];
+              const compatible =
+                argType === expectedType ||
+                (numericTypes.includes(expectedType) && numericTypes.includes(argType)) ||
+                (expectedType === 'double' && argType === 'float') ||
+                (expectedType === 'float'  && argType === 'int')   ||
+                (expectedType === 'double' && argType === 'int')   ||
+                (expectedType === 'string' && argType === 'char');
+              if (!compatible) {
+                errors.push({
+                  msg: `Type error in call to '${node.name}()': argument ${i+1} expects '${expectedType}', got '${argType}'`,
+                  line: arg.lineNo || node.lineNo || ln
+                });
+              }
+            }
+          });
         }
       }
-      if (node.args && depth < 50) {
+      if (node.args && depth < 50 && !funcDef) {
         node.args.forEach(arg => checkExpr(arg, scope, declared, depth + 1));
       }
       return funcDef ? funcDef[1] : 'unknown';
@@ -1812,12 +1842,30 @@ function semanticAnalysis(ast, originalTokens) {
     }
   });
 
-  // First pass: register all function definitions
+  // First pass: register all function definitions, check for duplicates
+  const seenFunctions = new Set();
   ast.functions?.forEach(fn => {
     if (!fn.returnType) {
       errors.push({ msg: `Syntax error: function '${fn.name}' missing return type`, line: fn.lineNo || '?' });
     }
-    functionDefs.set(fn.name, [fn.params?.length || 0, fn.returnType]);
+    // Duplicate function name check
+    if (seenFunctions.has(fn.name)) {
+      if (fn.name === 'main') {
+        errors.push({ msg: `Semantic error: 'main' function defined more than once — a program can only have one entry point`, line: fn.lineNo || '?' });
+      } else {
+        errors.push({ msg: `Semantic error: function '${fn.name}' is defined more than once`, line: fn.lineNo || '?' });
+      }
+    } else {
+      seenFunctions.add(fn.name);
+    }
+    functionDefs.set(fn.name, [
+      fn.params?.length || 0,
+      fn.returnType,
+      (fn.params || []).map(p => {
+        const t = p.dataType || '?';
+        return ['int','float','double','char','bool','void','string'].includes(t) ? t : '?';
+      })
+    ]);
     globalDecl.add(fn.name);
   });
 
@@ -2607,9 +2655,21 @@ function App() {
         // parserSemErrors will be merged into sem.errors below
         const hasParseErrors = parseErrors.length > 0 || lexErrors.length > 0;
         setActivePhase('sem');
-        
-        // Phase 3: Semantic (skip when parse or lex errors exist)
-        const sem = hasParseErrors ? { includes: [], symTable: [], errors: [], warnings: [] } : semanticAnalysis(ast, tokens);
+
+        // Phase 3: Semantic
+        // Always run at least the "no main" check, even when there are parse errors.
+        const sem = hasParseErrors
+          ? { includes: [], symTable: [], errors: [], warnings: [] }
+          : semanticAnalysis(ast, tokens);
+
+        // Always check for int main() — even if parse errors exist
+        if (ast) {
+          const hasMain = ast.functions?.some(fn => fn.name === 'main' && fn.returnType === 'int');
+          if (!hasMain && !sem.errors.some(e => e.msg.includes('main'))) {
+            sem.errors.push({ msg: "No 'int main()' function declared — program cannot run", line: '?' });
+          }
+        }
+
         // Merge any semantic-prefixed errors the parser emitted into sem.errors
         if (parserSemErrors.length > 0) {
           sem.errors = [...parserSemErrors, ...sem.errors];
