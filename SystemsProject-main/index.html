@@ -1,0 +1,3107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CXX Compiler — Educational Compiler Suite</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0c0f;
+      --surface:   #111318;
+      --panel:     #161922;
+      --border:    #1f2430;
+      --border2:   #2a3040;
+      --text:      #c8d0e0;
+      --muted:     #5a6478;
+      --accent:    #4af0a0;
+      --accent2:   #4a9ff0;
+      --accent3:   #f0a04a;
+      --accent4:   #f04a8a;
+      --accent5:   #a04af0;
+      --error:     #f05a4a;
+      --success:   #4af0a0;
+      --mono:      'JetBrains Mono', monospace;
+      --sans:      'Syne', sans-serif;
+    }
+
+    html, body, #root { height: 100%; width: 100%; overflow: hidden; }
+    body { background: var(--bg); color: var(--text); font-family: var(--mono); }
+
+    /* ─── Layout ─── */
+    .app { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+    /* ─── Title bar ─── */
+    .titlebar {
+      height: 40px; background: var(--surface); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 16px; gap: 8px; flex-shrink: 0;
+    }
+    .titlebar-dots { display: flex; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot.red   { background: #ff5f57; }
+    .dot.yellow{ background: #febc2e; }
+    .dot.green { background: #28c840; }
+    .titlebar-name {
+      margin-left: 12px; font-family: var(--sans); font-size: 13px; font-weight: 600;
+      color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    .titlebar-name span { color: var(--accent); }
+    .titlebar-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+    .status-chip {
+      font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px;
+      border-radius: 4px; background: rgba(74,240,160,0.1); color: var(--accent); border: 1px solid rgba(74,240,160,0.2);
+    }
+
+    /* ─── Phase Bar ─── */
+    .phasebar {
+      height: 56px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 20px; gap: 0; flex-shrink: 0; overflow-x: auto;
+    }
+    .phase-item {
+      display: flex; align-items: center; gap: 8px; padding: 6px 16px; cursor: pointer;
+      border-radius: 6px; transition: all 0.2s; position: relative; white-space: nowrap;
+    }
+    .phase-item:hover { background: rgba(255,255,255,0.04); }
+    .phase-item.active { background: rgba(74,240,160,0.08); }
+    .phase-item.active .phase-label { color: var(--accent); }
+    .phase-item.done .phase-icon { opacity: 1; }
+    .phase-icon {
+      width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-size: 13px; border: 1.5px solid var(--border2);
+      background: var(--surface); transition: all 0.3s; flex-shrink: 0;
+    }
+    .phase-item.active .phase-icon  { border-color: var(--accent); background: rgba(74,240,160,0.12); }
+    .phase-item.done   .phase-icon  { border-color: var(--accent); background: rgba(74,240,160,0.08); }
+    .phase-item.error  .phase-icon  { border-color: var(--error);  background: rgba(240,90,74,0.12); }
+    .phase-label { font-size: 11px; letter-spacing: 0.05em; color: var(--muted); font-family: var(--sans); font-weight: 600; text-transform: uppercase; }
+    .phase-arrow { color: var(--border2); font-size: 14px; margin: 0 4px; }
+    .phase-badge {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+      position: absolute; top: 4px; right: 4px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }
+
+    /* ─── Main split ─── */
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ─── Editor pane ─── */
+    .editor-pane {
+      width: 42%; min-width: 300px; display: flex; flex-direction: column;
+      border-right: 1px solid var(--border);
+    }
+    .pane-header {
+      height: 36px; background: var(--surface); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 14px; gap: 10px; flex-shrink: 0;
+    }
+    .pane-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-family: var(--sans); font-weight: 600; }
+    .pane-actions { margin-left: auto; display: flex; gap: 6px; }
+    .btn {
+      padding: 4px 12px; border-radius: 4px; font-size: 11px; font-family: var(--mono);
+      cursor: pointer; border: 1px solid var(--border2); background: transparent; color: var(--text);
+      letter-spacing: 0.05em; transition: all 0.18s; text-transform: uppercase;
+    }
+    .btn:hover { background: rgba(255,255,255,0.05); }
+    .btn.primary {
+      background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700;
+    }
+    .btn.primary:hover { background: #6af7b8; }
+    .btn.danger { border-color: var(--error); color: var(--error); }
+    .btn.danger:hover { background: rgba(240,90,74,0.1); }
+
+    .editor-wrapper { flex: 1; position: relative; overflow: hidden; }
+    .line-numbers {
+      position: absolute; top: 0; left: 0; width: 48px; height: 100%; overflow: hidden;
+      background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding-top: 12px; user-select: none;
+      z-index: 2;
+    }
+    .line-num {
+      height: 21px; line-height: 21px; text-align: right; padding-right: 8px;
+      font-size: 12px; color: var(--border2); flex-shrink: 0;
+    }
+    /* Highlight layer — sits behind the textarea */
+    .code-highlight {
+      position: absolute; top: 0; left: 48px; right: 0; bottom: 0;
+      background: var(--panel);
+      padding: 12px; font-family: var(--mono); font-size: 13px; line-height: 21px;
+      white-space: pre; overflow: auto; pointer-events: none;
+      tab-size: 4; word-wrap: normal; z-index: 0;
+      scrollbar-width: none;
+      margin: 0; border: none;
+    }
+    .code-highlight::-webkit-scrollbar { display: none; }
+    /* Textarea — transparent, sits on top for input */
+    textarea.code-input {
+      position: absolute; top: 0; left: 48px; right: 0; bottom: 0;
+      background: transparent; color: transparent; border: none; outline: none;
+      padding: 12px; font-family: var(--mono); font-size: 13px; line-height: 21px;
+      resize: none; caret-color: var(--accent); tab-size: 4;
+      white-space: pre; overflow: auto; z-index: 1;
+      scrollbar-width: thin; scrollbar-color: var(--border2) transparent;
+      spellcheck: false;
+    }
+    /* Syntax highlight token colors */
+    .hl-preproc  { color: #f0c040; }
+    .hl-comment  { color: #546e7a; font-style: italic; }
+    .hl-string   { color: #4af0a0; }
+    .hl-number   { color: #f0a04a; }
+    .hl-type     { color: #4af0f0; font-weight: 500; }
+    .hl-keyword  { color: #f04a8a; font-weight: 500; }
+    .hl-builtin  { color: #4af0a0; }
+    .hl-ident    { color: #c8d0e0; }
+    .hl-op       { color: #a04af0; }
+    .hl-punct    { color: #5a6478; }
+    .hl-error    { color: #f05a4a; text-decoration: underline wavy #f05a4a; }
+    .run-bar {
+      height: 44px; background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 14px; gap: 10px; flex-shrink: 0;
+    }
+    .run-info { font-size: 11px; color: var(--muted); margin-left: auto; }
+
+    /* ─── Output pane ─── */
+    .output-pane { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ─── Tabs ─── */
+    .tabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto; }
+    .tab {
+      padding: 0 16px; height: 36px; display: flex; align-items: center; gap: 6px;
+      font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer;
+      color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap;
+      font-family: var(--sans); font-weight: 600; transition: all 0.15s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+    /* ─── Tab content ─── */
+    .tab-content { flex: 1; overflow-y: auto; padding: 16px; scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+
+    /* ─── Token table ─── */
+    .token-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .token-table th {
+      text-align: left; padding: 6px 10px; background: var(--surface);
+      color: var(--muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+      border-bottom: 1px solid var(--border); font-family: var(--sans);
+    }
+    .token-table td { padding: 5px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+    .token-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .tok-keyword  { color: #f04a8a; }
+    .tok-ident    { color: #4a9ff0; }
+    .tok-literal  { color: #f0a04a; }
+    .tok-op       { color: #a04af0; }
+    .tok-punct    { color: var(--muted); }
+    .tok-string   { color: #4af0a0; }
+    .tok-type     { color: #4af0f0; }
+    .tok-preproc  { color: #f0c040; }
+    .tok-comment  { color: #4a6040; }
+    .tok-error    { color: var(--error); }
+
+    /* ─── AST tree ─── */
+    .ast-wrap { font-size: 12px; }
+    .ast-node { margin-left: 20px; }
+    .ast-node-label {
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      padding: 2px 6px; border-radius: 4px; margin: 1px 0;
+    }
+    .ast-node-label:hover { background: rgba(255,255,255,0.04); }
+    .ast-node-type { color: var(--accent2); font-weight: 500; }
+    .ast-node-val  { color: var(--accent3); }
+    .ast-node-info { color: var(--muted); }
+    .ast-toggle { color: var(--muted); font-size: 10px; width: 12px; }
+
+    /* ─── Symbol table ─── */
+    .sym-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .sym-table th {
+      text-align: left; padding: 7px 12px; background: var(--surface);
+      color: var(--muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+      border-bottom: 1px solid var(--border); font-family: var(--sans);
+    }
+    .sym-table td { padding: 6px 12px; border-bottom: 1px solid var(--border); }
+    .sym-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .sym-type { color: var(--accent2); }
+    .sym-scope { color: var(--accent5); }
+    .sym-val { color: var(--accent3); }
+    .sym-ok   { color: var(--success); }
+    .sym-err  { color: var(--error); }
+
+    /* ─── TAC ─── */
+    .tac-block { font-size: 12px; line-height: 1.9; }
+    .tac-label { color: var(--accent3); font-weight: 700; }
+    .tac-op    { color: var(--accent5); }
+    .tac-var   { color: var(--accent2); }
+    .tac-lit   { color: var(--accent3); }
+    .tac-comment { color: var(--muted); padding-left: 20px; }
+    .tac-section-title {
+      font-family: var(--sans); font-size: 10px; text-transform: uppercase;
+      letter-spacing: 0.12em; color: var(--muted); margin: 14px 0 6px;
+      border-bottom: 1px solid var(--border); padding-bottom: 4px;
+    }
+
+    /* ─── Errors ─── */
+    .err-list { display: flex; flex-direction: column; gap: 8px; }
+    .err-item {
+      padding: 10px 14px; border-radius: 6px; border-left: 3px solid var(--error);
+      background: rgba(240,90,74,0.07); font-size: 12px;
+    }
+    .err-item.warn { border-color: var(--accent3); background: rgba(240,160,74,0.07); }
+    .err-loc { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .err-msg { color: var(--text); }
+
+    /* ─── Empty / placeholders ─── */
+    .placeholder {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100%; gap: 12px; color: var(--muted); text-align: center;
+    }
+    .placeholder-icon { font-size: 36px; opacity: 0.3; }
+    .placeholder-text { font-size: 12px; line-height: 1.7; max-width: 280px; }
+
+    /* ─── CFG modal ─── */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100;
+      display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border2); border-radius: 10px;
+      width: 700px; max-width: 95vw; max-height: 85vh; display: flex; flex-direction: column;
+    }
+    .modal-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-title { font-family: var(--sans); font-weight: 800; font-size: 15px; color: var(--accent); }
+    .modal-body { padding: 20px; overflow-y: auto; font-size: 12px; line-height: 1.8; }
+    .cfg-rule { display: flex; gap: 10px; margin-bottom: 4px; }
+    .cfg-nt { color: var(--accent2); min-width: 160px; }
+    .cfg-arrow { color: var(--muted); }
+    .cfg-prod { color: var(--text); }
+    .cfg-prod .t  { color: var(--accent3); } /* terminal */
+    .cfg-prod .nt { color: var(--accent2); } /* nonterminal */
+    .close-btn {
+      background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer;
+      width: 28px; height: 28px; border-radius: 4px; display: flex; align-items: center;
+      justify-content: center; transition: all 0.15s;
+    }
+    .close-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+
+    /* ─── Loading spinner ─── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 18px; height: 18px; border: 2px solid var(--border2);
+      border-top-color: var(--accent); border-radius: 50;
+      animation: spin 0.7s linear infinite; border-radius: 50%;
+    }
+
+    /* ─── Scrollbar ─── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+    /* ─── Derivation steps ─── */
+    .deriv-step {
+      padding: 6px 12px; margin-bottom: 2px; border-radius: 4px;
+      border-left: 2px solid var(--border2); font-size: 12px; transition: background 0.15s;
+    }
+    .deriv-step:hover { background: rgba(255,255,255,0.03); }
+    .deriv-step .step-num { color: var(--muted); font-size: 10px; margin-right: 8px; }
+    .deriv-step .step-hl  { color: var(--accent); }
+    .deriv-step.applied   { border-left-color: var(--accent2); }
+
+    .tag { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 6px; }
+    .tag-ok  { background: rgba(74,240,160,0.1); color: var(--accent);  border: 1px solid rgba(74,240,160,0.2); }
+    .tag-err { background: rgba(240,90,74,0.1);  color: var(--error);   border: 1px solid rgba(240,90,74,0.2); }
+    .tag-warn{ background: rgba(240,160,74,0.1); color: var(--accent3); border: 1px solid rgba(240,160,74,0.2); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+
+/* ═══════════════════════════════════════════════
+   LEXER
+═══════════════════════════════════════════════ */
+const KEYWORDS = new Set(['int','float','double','char','bool','void','string',
+  'return','true','false','const','nullptr','new','delete','class','struct','public','private',
+  'using','namespace']);
+const UNSUPPORTED_KEYWORDS = new Set(['if','else','while','for','do','break','continue']);
+const TYPES    = new Set(['int','float','double','char','bool','void','string']);
+const CPP_INCLUDE = /^#\s*include\s*[<"]([^>"]+)[>"]/;
+
+function tokenize(src) {
+  // Limit input size
+  if (src.length > 50000) {
+    return [{ type: 'ERROR', value: 'Code too long', line: 1, col: 1 }];
+  }
+  
+  const lines = src.split('\n');
+  const tokens = [];
+  const errors = [];
+  tokenize.lastErrors = errors;
+  let lineNo = 0;
+  
+  for (const rawLine of lines) {
+    lineNo++;
+    if (lineNo > 1000) break; // Limit to 1000 lines
+    
+    let line = rawLine;
+    // strip inline comment
+    const cIdx = line.indexOf('//');
+    if (cIdx !== -1) {
+      const comment = line.slice(cIdx);
+      tokens.push({ type:'COMMENT', value: comment, line: lineNo, col: cIdx+1 });
+      line = line.slice(0, cIdx);
+    }
+    // preprocessor - COMPREHENSIVE ERROR DETECTION
+    if (line.trimStart().startsWith('#')) {
+      const trimmed = line.trim();
+      
+      // Extract directive name
+      const directiveMatch = trimmed.match(/^#\s*(\w+)/);
+      const directive = directiveMatch ? directiveMatch[1] : '';
+      const fullDirective = `#${directive}`;
+      
+      // VALIDATION 1: Check if directive is valid
+      const validDirectives = ['include', 'define', 'ifdef', 'ifndef', 'endif', 'else', 'elif', 'pragma', 'error', 'warning', 'if', 'undef'];
+      if (directive && !validDirectives.includes(directive)) {
+        throw new Error(`Preprocessor error: unknown directive '#${directive}' - valid directives are: #include, #define, #ifdef, #ifndef, #endif, #else, #pragma`);
+      }
+      
+      // VALIDATION 2: Check for common typos in directives
+      const directiveTypos = {
+        'incude': 'include', 'inclue': 'include', 'includ': 'include', 'inlude': 'include', 'inclde': 'include',
+        'defien': 'define', 'defined': 'define',
+        'ifdefine': 'ifdef', 'ifndefine': 'ifndef',
+        'eding': 'endif', 'endiff': 'endif',
+        'elseif': 'elif'
+      };
+      if (directiveTypos[directive]) {
+        errors.push({ msg: `Preprocessor error: typo in directive '${fullDirective}' - did you mean '#${directiveTypos[directive]}'?`, line: lineNo, col: 1 });
+        tokens.push({ type:'ERROR', value: trimmed, line: lineNo, col: 1 });
+        continue;
+      }
+      
+      // VALIDATION 3: For #include specifically, perform deep validation
+      if (directive === 'include') {
+        // Check for proper syntax: #include <header> or #include "header"
+        // Two strict regexes — closing bracket is REQUIRED (not optional)
+        const angleRegex  = /^#\s*include\s*<([^>]+)>\s*$/;
+        const quoteRegex  = /^#\s*include\s*"([^"]+)"\s*$/;
+        const angleMatch  = trimmed.match(angleRegex);
+        const quoteMatch  = trimmed.match(quoteRegex);
+        const match = angleMatch || quoteMatch;
+
+        if (!match) {
+          // Diagnose the specific problem
+          if (!trimmed.includes('<') && !trimmed.includes('"')) {
+            throw new Error(`Preprocessor error: #include requires <header> or "header" format`);
+          } else if (trimmed.includes('<') && !trimmed.includes('>')) {
+            throw new Error(`Preprocessor error: #include missing closing '>'`);
+          } else if (trimmed.includes('>') && !trimmed.includes('<')) {
+            throw new Error(`Preprocessor error: #include unexpected '>' without opening '<'`);
+          } else if ((trimmed.match(/"/g) || []).length === 1) {
+            throw new Error(`Preprocessor error: #include missing closing '"'`);
+          } else {
+            throw new Error(`Preprocessor error: malformed #include directive`);
+          }
+        }
+
+        // Extract header name
+        const bracket = angleMatch ? '<' : '"';
+        const headerName = match[1];
+
+        // VALIDATION 4: Check if header name is empty
+        if (headerName.length === 0) {
+          errors.push({ msg: `Preprocessor error: #include header name is empty`, line: lineNo, col: trimmed.indexOf(bracket) + 2 });
+          tokens.push({ type:'ERROR', value: trimmed, line: lineNo, col: 1 });
+          continue;
+        }
+
+        // VALIDATION 5: Check for invalid characters in header name
+        if (!/^[a-zA-Z0-9._/-]+$/.test(headerName)) {
+          const invalidChar = headerName.match(/[^a-zA-Z0-9._/-]/)?.[0];
+          errors.push({ msg: `Preprocessor error: invalid character '${invalidChar}' in header name '${headerName}'`, line: lineNo, col: trimmed.indexOf(invalidChar) + 1 });
+          tokens.push({ type:'ERROR', value: trimmed, line: lineNo, col: 1 });
+          continue;
+        }
+
+        // VALIDATION 6: Known standard C++ headers whitelist
+        const KNOWN_HEADERS = new Set([
+          // C++ standard library
+          'iostream','iomanip','fstream','sstream','string','string_view',
+          'vector','array','list','deque','forward_list',
+          'map','unordered_map','set','unordered_set','multimap','multiset',
+          'stack','queue','priority_queue',
+          'algorithm','numeric','functional','iterator','utility',
+          'memory','new','typeinfo','type_traits',
+          'exception','stdexcept',
+          'thread','mutex','condition_variable','atomic','future',
+          'chrono','ratio','random','regex',
+          'tuple','optional','variant','any',
+          'bitset','complex','valarray',
+          'limits','climits','cfloat','cstdint','cstddef',
+          'cmath','cstdlib','cstdio','cstring','cctype','ctime',
+          'cassert','cerrno','csignal','csetjmp','clocale',
+          'cwchar','cwctype','cuchar',
+          // Common C headers (without .h)
+          'stdio','stdlib','string','math','time','assert',
+          // With .h (legacy)
+          'stdio.h','stdlib.h','string.h','math.h','time.h',
+          'assert.h','ctype.h','errno.h','float.h','limits.h',
+          'locale.h','setjmp.h','signal.h','stdarg.h','stddef.h',
+          // Commonly used in educational projects
+          'bits/stdc++.h',
+        ]);
+
+        // Check for known typos first (suggest correction)
+        const headerTypos = {
+          'iostram':'iostream','iostrem':'iostream','iostreame':'iostream','iosteam':'iostream',
+          'iosream':'iostream','isostream':'iostream','iotsream':'iostream',
+          'sting':'string','strig':'string','strign':'string','strin':'string','srting':'string',
+          'stirng':'string','sttring':'string','strnig':'string',
+          'vectr':'vector','vctor':'vector','vectory':'vector','vecotr':'vector',
+          'algortihm':'algorithm','algoritm':'algorithm','algorithmn':'algorithm',
+          'mpa':'map','maap':'map',
+          'sett':'set','seet':'set',
+          'pare':'pair','pari':'pair',
+          'uitlity':'utility','utlity':'utility',
+          'memorry':'memory','memoyr':'memory',
+        };
+
+        if (headerTypos[headerName]) {
+          errors.push({ msg: `Preprocessor error: unknown header '${headerName}' — did you mean '<${headerTypos[headerName]}>'?`, line: lineNo, col: 1 });
+          tokens.push({ type:'ERROR', value: trimmed, line: lineNo, col: 1 });
+          continue;
+        }
+
+        // If using angle brackets and not a known header, flag it
+        if (angleMatch && !KNOWN_HEADERS.has(headerName)) {
+          errors.push({ msg: `Preprocessor error: unknown standard header '<${headerName}>' — not a recognized C++ standard library header`, line: lineNo, col: 1 });
+          tokens.push({ type:'ERROR', value: trimmed, line: lineNo, col: 1 });
+          continue;
+        }
+
+        // Quote-style includes are user files — allow any valid filename
+        tokens.push({ type:'PREPROC', value: trimmed, line: lineNo, col: 1, lib: headerName });
+        continue;
+      }
+      
+      // For other directives, just add as PREPROC
+      tokens.push({ type:'PREPROC', value: trimmed, line: lineNo, col: 1 });
+      continue;
+    }
+    
+    // Check for lines that look like they should be preprocessor directives but are missing #
+    const trimmedLine = line.trimStart();
+    if ((trimmedLine.startsWith('incude ') || trimmedLine.startsWith('include ') || trimmedLine.startsWith('incude<') || trimmedLine.startsWith('include<')) && !line.trimStart().startsWith('#')) {
+      const likelyDirective = trimmedLine.split(/\s|</)[0];
+      if (likelyDirective === 'incude' || likelyDirective === 'include') {
+        errors.push({ msg: `Syntax error: preprocessor directive missing '#' - did you mean '#${likelyDirective}'?`, line: lineNo, col: 1 });
+        tokens.push({ type:'ERROR', value: line.trim(), line: lineNo, col: 1 });
+        continue;
+      }
+    }
+
+    let i = 0;
+    while (i < line.length) {
+      // whitespace
+      if (/\s/.test(line[i])) { i++; continue; }
+
+      // string literal
+      if (line[i] === '"') {
+        let j = i+1;
+        let hasError = false;
+        while (j < line.length && line[j] !== '"') {
+          if (line[j] === '\\') {
+            if (j + 1 >= line.length) {
+              hasError = true;
+              break;
+            }
+            const escapeChar = line[j + 1];
+            const validEscapes = 'abfnrtv\\\'"\\?01234567x';
+            if (!validEscapes.includes(escapeChar)) {
+              hasError = true;
+            } else if ('01234567'.includes(escapeChar)) {
+              // Octal escape
+              let k = j + 2;
+              let count = 1;
+              while (k < line.length && '01234567'.includes(line[k]) && count < 3) {
+                k++;
+                count++;
+              }
+              j = k - 1;
+            } else if (escapeChar === 'x') {
+              // Hex escape
+              let k = j + 2;
+              if (k >= line.length || !/[0-9a-fA-F]/.test(line[k])) {
+                hasError = true;
+              } else {
+                while (k < line.length && /[0-9a-fA-F]/.test(line[k])) k++;
+                j = k - 1;
+              }
+            }
+            j += 1;
+          }
+          j++;
+        }
+        if (j >= line.length) {
+          errors.push({ msg: `Lexical error: unterminated string literal`, line: lineNo, col: i+1 });
+          tokens.push({ type:'ERROR', value: line.slice(i), line: lineNo, col: i+1 });
+          break;
+        }
+        const value = line.slice(i, j+1);
+        if (hasError) {
+          errors.push({ msg: `Lexical error: invalid escape sequence in string literal`, line: lineNo, col: i+1 });
+          tokens.push({ type:'ERROR', value: value, line: lineNo, col: i+1 });
+        } else {
+          tokens.push({ type:'STRING', value: value, line: lineNo, col: i+1 });
+        }
+        i = j+1; continue;
+      }
+
+      // char literal
+      if (line[i] === "'") {
+        let j = i+1;
+        let hasError = false;
+        while (j < line.length && line[j] !== "'") {
+          if (line[j] === '\\') {
+            if (j + 1 >= line.length) {
+              hasError = true;
+              break;
+            }
+            const escapeChar = line[j + 1];
+            const validEscapes = 'abfnrtv\\\'"\\?01234567x';
+            if (!validEscapes.includes(escapeChar)) {
+              hasError = true;
+            } else if ('01234567'.includes(escapeChar)) {
+              let k = j + 2;
+              let count = 1;
+              while (k < line.length && '01234567'.includes(line[k]) && count < 3) {
+                k++;
+                count++;
+              }
+              j = k - 1;
+            } else if (escapeChar === 'x') {
+              let k = j + 2;
+              if (k >= line.length || !/[0-9a-fA-F]/.test(line[k])) {
+                hasError = true;
+              } else {
+                while (k < line.length && /[0-9a-fA-F]/.test(line[k])) k++;
+                j = k - 1;
+              }
+            }
+            j += 1;
+          }
+          j++;
+        }
+        if (j >= line.length) {
+          errors.push({ msg: `Lexical error: unterminated character literal`, line: lineNo, col: i+1 });
+          tokens.push({ type:'ERROR', value: line.slice(i), line: lineNo, col: i+1 });
+          break;
+        }
+        const value = line.slice(i, j+1);
+        if (hasError) {
+          errors.push({ msg: `Lexical error: invalid escape sequence in character literal`, line: lineNo, col: i+1 });
+          tokens.push({ type:'ERROR', value: value, line: lineNo, col: i+1 });
+        } else {
+          tokens.push({ type:'CHAR_LIT', value: value, line: lineNo, col: i+1 });
+        }
+        i = j+1; continue;
+      }
+
+      // number (including floats like 3.5)
+      if (/\d/.test(line[i]) || (line[i]==='.' && /\d/.test(line[i+1]||''))) {
+        let j = i;
+        let numStr = "";
+        let hasDot = false;
+        let isOctal = false;
+        let isHex = false;
+        
+        // Check for hex prefix
+        if (line.slice(i,i+2) === "0x" || line.slice(i,i+2) === "0X") {
+          isHex = true;
+          j = i + 2;
+          while (j < line.length && (/\w/.test(line[j]) || line[j] === "_")) {
+            if (line[j] === "_") {
+              // Remove underscores
+            } else if (isHex && !(/\w/.test(line[j]) && (line[j].toLowerCase().match(/[0-9a-f]/)))) {
+              break;
+            }
+            j++;
+          }
+          numStr = line.slice(i,j);
+        } else {
+          // Decimal or octal
+          if (line[i] === "0" && /\d/.test(line[i+1]||'')) {
+            isOctal = true;
+          }
+          
+          while (j < line.length && (/\d/.test(line[j]) || (line[j]==='.' && !hasDot) || line[j] === "_")) {
+            if (line[j]==='.') hasDot = true;
+            j++;
+          }
+          numStr = line.slice(i,j);
+        }
+        
+        // Validate the number
+        let isValid = true;
+        if (isHex) {
+          const hexPart = numStr.slice(2);
+          isValid = /^[0-9a-fA-F_]*$/.test(hexPart) && hexPart.replace(/_/g, '').length > 0;
+          if (!isValid) {
+            errors.push({ msg: `Lexical error: invalid hexadecimal literal '${numStr}'`, line: lineNo, col: i+1 });
+            tokens.push({ type:'ERROR', value: numStr, line: lineNo, col: i+1 });
+          } else {
+            tokens.push({ type:'NUMBER', value: numStr, line: lineNo, col: i+1 });
+          }
+        } else if (isOctal) {
+          const octalPart = numStr.slice(1);
+          isValid = /^[0-7_]*$/.test(octalPart) && octalPart.replace(/_/g, '').length > 0;
+          if (!isValid) {
+            errors.push({ msg: `Lexical error: invalid octal literal '${numStr}'`, line: lineNo, col: i+1 });
+            tokens.push({ type:'ERROR', value: numStr, line: lineNo, col: i+1 });
+          } else {
+            tokens.push({ type:'NUMBER', value: numStr, line: lineNo, col: i+1 });
+          }
+        } else {
+          // Decimal float
+          const cleanNum = numStr.replace(/_/g, '');
+          isValid = cleanNum.split('.').length <= 2 && !cleanNum.startsWith('.') && !cleanNum.endsWith('.');
+          if (!isValid) {
+            errors.push({ msg: `Lexical error: malformed numeric literal '${numStr}'`, line: lineNo, col: i+1 });
+            tokens.push({ type:'ERROR', value: numStr, line: lineNo, col: i+1 });
+          } else {
+            tokens.push({ type:'NUMBER', value: numStr, line: lineNo, col: i+1 });
+          }
+        }
+        
+        i = j; continue;
+      }
+
+      // identifier / keyword
+      if (/[a-zA-Z_]/.test(line[i])) {
+        let j = i;
+        while (j < line.length && /\w/.test(line[j])) j++;
+        const val = line.slice(i,j);
+        let ty = 'IDENT';
+        if (UNSUPPORTED_KEYWORDS.has(val)) {
+          ty = 'ERROR';
+          errors.push({ msg: `Lexical error: unsupported keyword '${val}'`, line: lineNo, col: i+1 });
+        } else if (TYPES.has(val)) {
+          ty = 'TYPE';
+        } else if (KEYWORDS.has(val)) {
+          ty = 'KEYWORD';
+        }
+        
+        // Check for common keyword typos
+        if (ty === 'IDENT' && !val.includes('_')) {
+          const commonTypos = {
+            'retrun': 'return', 'reutrn': 'return', 'retrn': 'return',
+            'iff': 'if', 'elseif': 'else if',
+            'whlie': 'while', 'whiel': 'while',
+            'forr': 'for',
+            'namepsace': 'namespace', 'nmesace': 'namespace', 'namespce': 'namespace', 'namespc': 'namespace', 'namespae': 'namespace',
+            'usng': 'using', 'ussing': 'using', 'uing': 'using', 'usign': 'using',
+            'constx': 'const', 'vooid': 'void',
+            'interger': 'int', 'flot': 'float', 'flat': 'float', 'doulbe': 'double',
+            'boolm': 'bool', 'strig': 'string', 'charr': 'char'
+          };
+          if (commonTypos[val]) {
+            errors.push({ msg: `Lexical error: typo '${val}' - did you mean '${commonTypos[val]}'?`, line: lineNo, col: i+1 });
+            const corrected = commonTypos[val];
+            const correctedType = KEYWORDS.has(corrected) ? (TYPES.has(corrected) ? 'TYPE' : 'KEYWORD') : 'IDENT';
+            tokens.push({ type: correctedType, value: corrected, line: lineNo, col: i+1 });
+            i = j; continue;
+          }
+        }
+        
+        tokens.push({ type: ty, value: val, line: lineNo, col: i+1 });
+        i = j; continue;
+      }
+
+      // 2-char operators
+      const two = line.slice(i,i+2);
+      if (['==','!=','<=','>=','&&','||','++','--','<<','>>','+=','-=','*=','/=','::','->'].includes(two)) {
+        tokens.push({ type:'OP', value: two, line: lineNo, col: i+1 });
+        i += 2; continue;
+      }
+
+      // single char
+      const ch = line[i];
+      if ('+-*/=<>!&|^~%?'.includes(ch)) {
+        tokens.push({ type:'OP', value: ch, line: lineNo, col: i+1 });
+      } else if (';,(){}[]:.'.includes(ch)) {
+        tokens.push({ type:'PUNCT', value: ch, line: lineNo, col: i+1 });
+      } else {
+        throw new Error(`Lexical error: unexpected character '${ch}'`);
+      }
+      i++;
+    }
+    
+    // Limit tokens
+    if (tokens.length > 10000) break;
+  }
+  
+  // Post-processing: Check for structural issues (moved to compile function)
+  // let braceCount = 0, parenCount = 0, bracketCount = 0;
+  // let lastBraceLine = 1, lastParenLine = 1, lastBracketLine = 1;
+  // for (const t of tokens) {
+  //   if (t.value === '{') { braceCount++; lastBraceLine = t.line; }
+  //   if (t.value === '}') { braceCount--; lastBraceLine = t.line; }
+  //   if (t.value === '(') { parenCount++; lastParenLine = t.line; }
+  //   if (t.value === ')') { parenCount--; lastParenLine = t.line; }
+  //   if (t.value === '[') { bracketCount++; lastBracketLine = t.line; }
+  //   if (t.value === ']') { bracketCount--; lastBracketLine = t.line; }
+  // }
+  // if (braceCount > 0) errors.push({ msg: `Syntax error: ${braceCount} unclosed '{' brace(s)`, line: lastBraceLine, col: 1 });
+  // if (braceCount < 0) errors.push({ msg: `Syntax error: ${-braceCount} extra '}' brace(s) without matching '{'`, line: lastBraceLine, col: 1 });
+  // if (parenCount > 0) errors.push({ msg: `Syntax error: ${parenCount} unclosed '(' parenthesis/parentheses`, line: lastParenLine, col: 1 });
+  // if (parenCount < 0) errors.push({ msg: `Syntax error: ${-parenCount} extra ')' parenthesis without matching '('`, line: lastParenLine, col: 1 });
+  // if (bracketCount > 0) errors.push({ msg: `Syntax error: ${bracketCount} unclosed '[' bracket(s)`, line: lastBracketLine, col: 1 });
+  // if (bracketCount < 0) errors.push({ msg: `Syntax error: ${-bracketCount} extra ']' bracket(s) without matching '['`, line: lastBracketLine, col: 1 });
+  
+  return tokens;
+}
+
+/* ═══════════════════════════════════════════════
+   LR(1) PARSER — Bottom-Up (Shift-Reduce)
+   Generates AST + shows parse table operations
+═══════════════════════════════════════════════ */
+
+// LR Parsing Table (Action & GOTO)
+const LR_GRAMMAR = [
+  // Format: { lhs: "NonTerminal", rhs: ["symbol1", "symbol2", ...] }
+  // Terminals: keywords, operators, punctuation (lowercase)
+  { lhs: 'Program', rhs: [] },  // for accept
+  { lhs: 'Program', rhs: ['Decl', 'Program'] },
+  { lhs: 'Program', rhs: ['FuncDef', 'Program'] },
+  { lhs: 'Decl', rhs: ['Type', 'id', ';'] },
+  { lhs: 'Decl', rhs: ['Type', 'id', '=', 'Expr', ';'] },
+  { lhs: 'FuncDef', rhs: ['Type', 'id', '(', 'Params', ')', '{', 'Stmts', '}'] },
+  { lhs: 'Params', rhs: [] },
+  { lhs: 'Params', rhs: ['Type', 'id'] },
+  { lhs: 'Params', rhs: ['Type', 'id', ',', 'Params'] },
+  { lhs: 'Stmts', rhs: [] },
+  { lhs: 'Stmts', rhs: ['Stmt', 'Stmts'] },
+  { lhs: 'Stmt', rhs: ['Type', 'id', ';'] },
+  { lhs: 'Stmt', rhs: ['Type', 'id', '=', 'Expr', ';'] },
+  { lhs: 'Stmt', rhs: ['id', '=', 'Expr', ';'] },
+  { lhs: 'Stmt', rhs: ['return', 'Expr', ';'] },
+  { lhs: 'Stmt', rhs: ['cout', '<<', 'Expr', ';'] },
+  { lhs: 'Stmt', rhs: ['cin', '>>', 'id', ';'] },
+  { lhs: 'Expr', rhs: ['id'] },
+  { lhs: 'Expr', rhs: ['num'] },
+  { lhs: 'Expr', rhs: ['str'] },
+  { lhs: 'Expr', rhs: ['Expr', '+', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '-', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '*', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '/', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '==', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '!=', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '<', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '>', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '<=', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '>=', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '&&', 'Expr'] },
+  { lhs: 'Expr', rhs: ['Expr', '||', 'Expr'] },
+  { lhs: 'Expr', rhs: ['(', 'Expr', ')'] },
+  { lhs: 'Type', rhs: ['int'] },
+  { lhs: 'Type', rhs: ['float'] },
+  { lhs: 'Type', rhs: ['double'] },
+  { lhs: 'Type', rhs: ['char'] },
+  { lhs: 'Type', rhs: ['void'] },
+];
+
+class LRParser {
+  constructor(tokens) {
+    this.allTokens = tokens;
+    this.tokens = tokens.filter(t => t.type !== 'COMMENT' && t.type !== 'PREPROC');
+    this.errors = [];
+    this.derivation = [];
+    this.parseTrace = [];
+    this.tokenMap = {};
+    
+    // Convert tokens to symbols for parsing
+    this.symbols = [];
+    for (const t of this.tokens) {
+      if (t.type === 'ERROR') {
+        this.errors.push({ msg: `Lexical error: invalid token '${t.value}'`, line: t.line, col: t.col });
+      }
+      this.symbols.push(this._tokenToSymbol(t));
+      this.tokenMap[this.symbols.length - 1] = t;
+    }
+  }
+  
+  _tokenToSymbol(t) {
+    if (t.type === 'TYPE' || t.type === 'KEYWORD') return t.value;
+    if (t.type === 'IDENT') return 'id';
+    if (t.type === 'NUMBER') return 'num';
+    if (t.type === 'STRING') return 'str';
+    if (t.type === 'OP' || t.type === 'PUNCT') return t.value;
+    return 'EOF';
+  }
+  
+  parse() {
+    const stack = [{ state: 0, symbol: '$', value: null }];
+    let pos = 0;
+    let astStack = [];
+    
+    while (pos < this.symbols.length + 1) {
+      const currentSym = pos < this.symbols.length ? this.symbols[pos] : 'EOF';
+      const topState = stack[stack.length - 1].state;
+      
+      // Try to reduce
+      let reduced = false;
+      for (let i = 0; i < LR_GRAMMAR.length; i++) {
+        const rule = LR_GRAMMAR[i];
+        if (stack.length - 1 >= rule.rhs.length) {
+          let match = true;
+          for (let j = 0; j < rule.rhs.length; j++) {
+            if (stack[stack.length - rule.rhs.length + j].symbol !== rule.rhs[j]) {
+              match = false;
+              break;
+            }
+          }
+          
+          if (match) {
+            // Perform reduction
+            const rhs = [];
+            for (let j = 0; j < rule.rhs.length; j++) {
+              rhs.push(stack.pop());
+            }
+            rhs.reverse();
+            
+            const astNode = this._buildAST(rule.lhs, rhs);
+            stack.push({ state: stack.length, symbol: rule.lhs, value: astNode });
+            
+            this.parseTrace.push({
+              action: 'REDUCE',
+              rule: `${rule.lhs} → ${rule.rhs.join(' ') || 'ε'}`,
+              stack: stack.map(s => s.symbol).join(' '),
+              astNode: rule.lhs
+            });
+            
+            reduced = true;
+            break;
+          }
+        }
+      }
+      
+      if (!reduced) {
+        // SHIFT
+        if (currentSym === 'EOF') {
+          if (stack.length === 2 && stack[stack.length - 1].symbol === 'Program') {
+            this.parseTrace.push({ action: 'ACCEPT', rule: 'Program complete' });
+            return this._buildFinalAST(stack[stack.length - 1].value);
+          } else {
+            this.errors.push({ msg: 'Syntax error: unexpected EOF', line: '?', col: '?' });
+            break;
+          }
+        }
+        
+        const token = this.tokenMap[pos] || { line: '?', col: '?' };
+        const astNode = { type: 'Terminal', symbol: currentSym, value: token.value };
+        stack.push({ state: stack.length, symbol: currentSym, value: astNode });
+        
+        this.parseTrace.push({
+          action: 'SHIFT',
+          symbol: currentSym,
+          lookahead: pos < this.symbols.length ? this.symbols[pos] : 'EOF',
+          stack: stack.map(s => s.symbol).join(' ')
+        });
+        
+        pos++;
+      }
+    }
+    
+    if (this.errors.length === 0) {
+      return { type: 'Program', functions: [], declarations: [] };
+    }
+    return { type: 'Program', functions: [], declarations: [] };
+  }
+  
+  _buildAST(lhs, rhs) {
+    if (lhs === 'Program') {
+      return { type: 'Program', items: rhs.map(r => r.value).filter(v => v) };
+    }
+    if (lhs === 'Expr') {
+      if (rhs.length === 1) return rhs[0].value;
+      if (rhs.length === 3) {
+        return { type: 'BinaryOp', op: rhs[1].value, left: rhs[0].value, right: rhs[2].value };
+      }
+      return { type: 'Expr', children: rhs.map(r => r.value) };
+    }
+    if (lhs === 'Decl') {
+      return { type: 'VarDecl', dataType: rhs[0].value, name: rhs[1].value, init: rhs[3]?.value || null };
+    }
+    if (lhs === 'FuncDef') {
+      return { type: 'FunctionDef', returnType: rhs[0].value, name: rhs[1].value, params: rhs[3].value || [], body: rhs[6].value || [] };
+    }
+    return { type: lhs, children: rhs.map(r => r.value).filter(v => v) };
+  }
+  
+  _buildFinalAST(ast) {
+    if (!ast) return { type: 'Program', declarations: [], functions: [] };
+    if (ast.type === 'Program') {
+      const functions = [];
+      const declarations = [];
+      if (ast.items) {
+        for (const item of ast.items) {
+          if (item?.type === 'FunctionDef') functions.push(item);
+          else if (item?.type === 'VarDecl') declarations.push(item);
+        }
+      }
+      return { type: 'Program', declarations, functions };
+    }
+    return { type: 'Program', declarations: [], functions: [] };
+  }
+}
+
+class Parser {
+  constructor(tokens) {
+    this.allTokens = tokens;
+    this.tokens = tokens.filter(t => t.type !== 'COMMENT' && t.type !== 'PREPROC');
+    this.pos = 0;
+    this.errors = [];
+    this.derivation = [];
+    this._symStack = ['$'];   // running symbol stack for parse table display
+    this.depth = 0;
+    this.maxDepth = 100;
+    // Report any ERROR tokens from lexer as lexical errors (prefixed so compile() routes them correctly)
+    for (const t of this.tokens) {
+      if (t.type === 'ERROR') {
+        this.errors.push({ msg: `Lexical error: invalid token '${t.value}'`, line: t.line, col: t.col });
+      }
+    }
+  }
+  peek(offset=0) { return this.tokens[this.pos + offset] || { type:'EOF', value:'', line:0, col:0 }; }
+  
+  skipToSemicolon() {
+    let depth = 0;
+    while (this.pos < this.tokens.length) {
+      const t = this.peek();
+      if (t.type === 'EOF') break;
+      if (t.value === '{') depth++;
+      if (t.value === '}') { 
+        if (depth === 0) break; 
+        depth--; 
+      }
+      if (t.value === ';' && depth === 0) { this.pos++; break; }
+      this.pos++;
+    }
+  }
+
+  skipToNextStatement() {
+    let depth = 0;
+    let hasSkipped = false;
+    while (this.pos < this.tokens.length) {
+      const t = this.peek();
+      if (t.type === 'EOF') break;
+      if (t.value === '{') depth++;
+      if (t.value === '}') { 
+        if (depth === 0) {
+          this.pos++; 
+          break;
+        }
+        depth--;
+      }
+      if (t.value === ';' && depth === 0) {
+        this.pos++;
+        break;
+      }
+      if ((t.type === 'TYPE' || t.type === 'KEYWORD') && depth === 0 && hasSkipped) {
+        break;
+      }
+      this.pos++;
+      hasSkipped = true;
+    }
+  }
+  
+  consume(type, val) {
+    const t = this.peek();
+    if (!t || t.type === 'EOF') { 
+      return null; 
+    }
+    if (type && t.type !== type) {
+      return null;
+    }
+    if (val && t.value !== val) {
+      return null;
+    }
+    this.pos++;
+    // Push onto symbol stack and record SHIFT
+    this._symStack.push(t.value);
+    this.derivation.push({
+      action: 'SHIFT',
+      rule: `shift  '${t.value}'`,
+      symbol: t.value,
+      stack: this._symStack.join('  ')
+    });
+    return t;
+  }
+  
+  step(rule, form) {
+    // Called on every REDUCE — push the LHS non-terminal onto the display stack
+    const lhs = rule.includes('→') ? rule.split('→')[0].trim() : rule;
+    this._symStack.push(lhs);
+    this.derivation.push({
+      action: 'REDUCE',
+      rule,
+      symbol: lhs,
+      stack: this._symStack.join('  ')
+    });
+  }
+  match(type, val) {
+    const t = this.peek();
+    return type ? (val ? t.type===type && t.value===val : t.type===type) : t.value===val;
+  }
+
+  parseProgram() {
+    this.step('Program → Preproc* UsingDirective* Decl* FunctionDef*', '<program>');
+    const includes = [];
+    const decls    = [];
+    const funcs    = [];
+    let lastPos = -1;
+    let stuckCount = 0;
+    
+    while (this.pos < this.tokens.length && stuckCount < 50) {
+      // Prevent infinite loops
+      if (this.pos === lastPos) {
+        stuckCount++;
+        if (stuckCount > 2) {
+          this.pos++;
+          if (this.pos >= this.tokens.length) break;
+        }
+      } else {
+        stuckCount = 0;
+      }
+      lastPos = this.pos;
+      
+      const t = this.peek();
+      if (t.type === 'EOF') break;
+      
+      if (t.type === 'KEYWORD' && t.value === 'using') {
+        const usingStmt = this.parseUsingDirective();
+        if (usingStmt) decls.push(usingStmt);
+        continue;
+      }
+      
+      // function: type ident ( ...
+      if ((t.type==='TYPE'||t.type==='KEYWORD'||t.type==='IDENT'||t.type==='ERROR') && this.peek(1).type==='IDENT' && this.peek(2).value==='(') {
+        const fn = this.parseFunctionDef();
+        if (fn) funcs.push(fn);
+      } else if (t.type==='TYPE') {
+        const decl = this.parseVarDecl();
+        if (decl) decls.push(decl);
+      } else {
+        this.skipToNextStatement();
+      }
+    }
+
+    // Record ACCEPT if no errors
+    if (this.errors.length === 0) {
+      this._symStack.push('$');
+      this.derivation.push({ action: 'ACCEPT', rule: 'Program accepted  ✓', symbol: 'Program', stack: this._symStack.join('  ') });
+    }
+
+    return { type:'Program', includes, declarations: decls, functions: funcs };
+  }
+
+  parseFunctionDef() {
+    this.step('FunctionDef → Type IDENT ( Params ) Block', '');
+
+    // Skip leading qualifiers: const, static, inline, virtual, explicit, etc.
+    while (this.match('KEYWORD','const') || this.match('KEYWORD','static') ||
+           this.match('KEYWORD','inline') || this.match('KEYWORD','virtual') ||
+           this.match('KEYWORD','explicit') || this.match('KEYWORD','unsigned') ||
+           this.match('KEYWORD','signed') || this.match('KEYWORD','long') ||
+           this.match('KEYWORD','short')) {
+      this.consume('KEYWORD');
+    }
+
+    const retType = this.consume('TYPE') || this.consume('KEYWORD');
+
+    // Skip trailing ref/pointer on return type: &, *, &&
+    while (this.match('OP','&') || this.match('OP','*') || this.match('OP','&&')) {
+      this.consume();
+    }
+
+    // Detect invalid return type
+    if (!retType && this.peek().type === 'IDENT') {
+      const t = this.peek();
+      if (this.peek(1).type === 'IDENT' && this.peek(2).value === '(') {
+        const validTypes = ['float', 'int', 'double', 'bool', 'string', 'char', 'void'];
+        const suggestion = validTypes.find(vt => vt.startsWith(t.value[0])) || 'float';
+        this.errors.push({ msg: `Semantic error: '${t.value}' is not a valid return type (did you mean '${suggestion}', 'int', 'void', etc.?)`, line: t.line, col: t.col });
+        this.pos++;
+      } else {
+        this.skipToNextStatement();
+        return null;
+      }
+    }
+
+    if (!retType && this.peek().type !== 'IDENT') {
+      this.skipToNextStatement(); 
+      return null; 
+    }
+    
+    const name    = this.consume('IDENT');
+    if (!name) { this.skipToNextStatement(); return null; }
+    
+    if (!this.consume('PUNCT','(')) { 
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected '(' after function name '${name.value}'`, line: t.line, col: t.col });
+      this.skipToNextStatement(); 
+      return null; 
+    }
+    
+    const params  = this.parseParams();
+    if (!this.consume('PUNCT',')')) { 
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected ')' to close parameter list, got '${t.value}'`, line: t.line, col: t.col });
+      this.skipToNextStatement(); 
+      return null; 
+    }
+    
+    const body    = this.parseBlock();
+    return { type:'FunctionDef', returnType: retType?.value, name: name?.value, params, body, lineNo: name?.line };
+  }
+
+  parseUsingDirective() {
+    this.step('UsingDirective → using namespace IDENT ;', '');
+    const keyword = this.consume('KEYWORD','using');
+    if (!keyword) {
+      this.skipToNextStatement();
+      return null;
+    }
+
+    const nsKeyword = this.consume('KEYWORD','namespace');
+    if (!nsKeyword) {
+      const t = this.peek();
+      if (t.type === 'IDENT') {
+        const typo = t.value;
+        if (typo === 'namspace' || typo === 'namespce' || typo === 'namespacee') {
+          this.errors.push({ msg: `Syntax error: typo '${typo}' - did you mean 'namespace'?`, line: t.line, col: t.col });
+          this.pos++;
+        } else {
+          this.errors.push({ msg: `Syntax error: expected 'namespace' after 'using', got '${t.value}'`, line: t.line, col: t.col });
+          this.pos++;
+        }
+      } else {
+        const t2 = this.peek();
+        this.errors.push({ msg: `Syntax error: expected 'namespace' after 'using', got '${t2.value}'`, line: t2.line, col: t2.col });
+      }
+    }
+
+    const name = this.consume('IDENT');
+    if (!name) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected identifier after 'namespace'`, line: t.line, col: t.col });
+    }
+
+    if (!this.consume('PUNCT',';')) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected ';' after using directive, got '${t.value}'`, line: t.line, col: t.col });
+      this.skipToSemicolon();
+    }
+
+    return { type:'UsingDirective', namespace: name?.value || null };
+  }
+
+  parseParams() {
+    this.step('Params → (Param (, Param)*)? ', '');
+    const params = [];
+    while (!this.match('PUNCT',')') && !this.match('PUNCT','{') && this.peek().type !== 'EOF') {
+
+      // Skip leading qualifiers: const, volatile, unsigned, signed, long, short
+      while (this.match('KEYWORD','const') || this.match('KEYWORD','volatile') ||
+             this.match('KEYWORD','unsigned') || this.match('KEYWORD','signed') ||
+             this.match('KEYWORD','long') || this.match('KEYWORD','short')) {
+        this.consume('KEYWORD');
+      }
+
+      const ty = this.consume('TYPE') || this.consume('KEYWORD');
+
+      // Skip trailing qualifiers: const, &, *, &&
+      while (this.match('KEYWORD','const') || this.match('OP','&') ||
+             this.match('OP','*') || this.match('OP','&&')) {
+        this.consume();
+      }
+
+      if (!ty) {
+        const t = this.peek();
+        if (t.type === 'IDENT') {
+          this.errors.push({ msg: `Semantic error: '${t.value}' is not a valid type (did you mean 'float', 'int', 'double', 'bool', or 'string'?)`, line: t.line, col: t.col });
+          this.pos++;
+          const name = this.consume('IDENT');
+          if (name) params.push({ type:'Param', dataType: t.value, name: name?.value });
+          if (this.match('PUNCT',',')) this.consume('PUNCT',',');
+          continue;
+        }
+        break;
+      }
+
+      const name = this.consume('IDENT');
+      if (!name) break;
+      params.push({ type:'Param', dataType: ty?.value, name: name?.value });
+      if (this.match('PUNCT',',')) this.consume('PUNCT',',');
+      else break;
+    }
+    return params;
+  }
+
+  parseBlock() {
+    this.step('Block → { Stmt* }', '');
+    if (!this.consume('PUNCT','{')) { 
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected '{' but got '${t.value}'`, line: t.line, col: t.col });
+      return { type:'Block', statements: [] }; 
+    }
+    const stmts = [];
+    while (!this.match('PUNCT','}') && this.peek().type !== 'EOF') {
+      const stmt = this.parseStmt();
+      if (stmt) stmts.push(stmt);
+      else {
+        this.skipToSemicolon();
+        if (this.match('PUNCT','}')) break;
+      }
+    }
+    if (!this.consume('PUNCT','}')) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected '}' but got '${t.value}'`, line: t.line, col: t.col });
+    }
+    return { type:'Block', statements: stmts };
+  }
+
+  parseStmt() {
+    const t = this.peek();
+    if (t.type==='IDENT' && t.value==='cout') return this.parseCout();
+    if (t.type==='IDENT' && t.value==='cin')  return this.parseCin();
+    if (t.type==='KEYWORD' && t.value==='return') return this.parseReturn();
+    if (t.type==='KEYWORD' && ['if','while','for'].includes(t.value)) {
+      this.errors.push({ msg: `Unsupported construct '${t.value}'`, line: t.line, col: t.col });
+      this.skipToNextStatement();
+      return null;
+    }
+    if (t.type==='TYPE') return this.parseVarDecl();
+    if (t.type==='IDENT') return this.parseExprStmt();
+    if (t.type==='PUNCT' && t.value==='}') return null;
+    if (t.type==='EOF') return null;
+    // Skip unrecognized tokens
+    this.skipToSemicolon();
+    return null;
+  }
+
+  parseCout() {
+    this.step('CoutStmt → cout (<<  Expr)+ ;', '');
+    const coutTok = this.consume('IDENT');
+    if (!coutTok) { this.skipToSemicolon(); return { type:'CoutStmt', args: [] }; }
+    const exprs = [];
+    while (this.match('OP','<<')) {
+      this.consume('OP','<<');
+      if (this.match('PUNCT',';')) {
+        const t = this.peek();
+        this.errors.push({ msg: `Syntax error: expected expression after '<<' in cout, got '${t.value}'`, line: t.line, col: t.col });
+        break;
+      }
+      exprs.push(this.parseExpr());
+    }
+    if (!this.consume('PUNCT',';')) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected ';' after cout statement, got '${t.value}'`, line: t.line, col: t.col });
+      this.skipToSemicolon();
+    }
+    return { type:'CoutStmt', args: exprs, lineNo: coutTok.line };
+  }
+
+  parseCin() {
+    this.step('CinStmt → cin (>> IDENT)+ ;', '');
+    const cinTok = this.consume('IDENT');
+    if (!cinTok) { this.skipToSemicolon(); return { type:'CinStmt', variables: [] }; }
+    const vars = [];
+    while (this.match('OP','>>')) {
+      this.consume('OP','>>');
+      const id = this.consume('IDENT');
+      if (id) {
+        vars.push(id?.value);
+      } else {
+        const t = this.peek();
+        this.errors.push({ msg: `Syntax error: expected variable name after '>>' in cin, got '${t.value}'`, line: t.line, col: t.col });
+        break;
+      }
+    }
+    if (!this.consume('PUNCT',';')) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected ';' after cin statement, got '${t.value}'`, line: t.line, col: t.col });
+      this.skipToSemicolon();
+    }
+    return { type:'CinStmt', variables: vars, lineNo: cinTok.line };
+  }
+
+  parseReturn() {
+    this.step('ReturnStmt → return Expr ;', '');
+    const retTok = this.consume('KEYWORD','return');
+    if (!retTok) { this.skipToSemicolon(); return { type:'ReturnStmt', value: null }; }
+    let expr = null;
+    if (!this.match('PUNCT',';')) expr = this.parseExpr();
+    if (!this.consume('PUNCT',';')) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected ';' after return statement, got '${t.value}'`, line: t.line, col: t.col });
+      this.skipToSemicolon();
+    }
+    return { type:'ReturnStmt', value: expr, lineNo: retTok.line };
+  }
+
+  parseVarDecl(noSemi=false) {
+    this.step('VarDecl → Type IDENT (= Expr)? ;', '');
+
+    // Skip leading qualifiers: const, volatile, unsigned, signed, long, short
+    while (this.match('KEYWORD','const') || this.match('KEYWORD','volatile') ||
+           this.match('KEYWORD','unsigned') || this.match('KEYWORD','signed') ||
+           this.match('KEYWORD','long') || this.match('KEYWORD','short')) {
+      this.consume('KEYWORD');
+    }
+
+    const ty = this.consume('TYPE') || this.consume('KEYWORD');
+
+    // Skip trailing ref/pointer qualifiers: &, *, &&, const
+    while (this.match('OP','&') || this.match('OP','*') ||
+           this.match('OP','&&') || this.match('KEYWORD','const')) {
+      this.consume();
+    }
+
+    // If no valid type but we see an IDENT, it's likely an invalid type
+    if (!ty && this.peek().type === 'IDENT') {
+      const t = this.peek();
+      const validTypes = ['float', 'int', 'double', 'bool', 'string', 'char', 'void'];
+      const suggestion = validTypes.find(vt => vt.startsWith(t.value[0])) || 'float';
+      this.errors.push({ msg: `Semantic error: '${t.value}' is not a valid type (did you mean '${suggestion}', 'int', 'double', or 'bool'?)`, line: t.line, col: t.col });
+      this.pos++;
+    }
+
+    if (!ty && this.peek().type !== 'IDENT') {
+      this.skipToSemicolon();
+      return { type:'VarDecl', dataType: null, name: null, init: null };
+    }
+    
+    const name = this.consume('IDENT');
+    if (!name) { 
+      this.errors.push({ msg: `Syntax error: expected identifier after type`, line: this.peek().line, col: this.peek().col });
+      this.skipToSemicolon(); 
+      return { type:'VarDecl', dataType: ty?.value, name: null, init: null }; 
+    }
+    let init = null;
+    if (this.match('OP','=')) {
+      this.consume('OP','=');
+      init = this.parseExpr();
+    }
+    if (!noSemi) {
+      if (!this.consume('PUNCT',';')) {
+        const t = this.peek();
+        this.errors.push({ msg: `Syntax error: expected ';' after variable declaration, got '${t.value}'`, line: t.line, col: t.col });
+        this.skipToSemicolon();
+      }
+    }
+    return { type:'VarDecl', dataType: ty?.value, name: name?.value, init, lineNo: name?.line || ty?.line };
+  }
+
+  parseExprStmt() {
+    const expr = this.parseExpr();
+    if (!this.consume('PUNCT',';')) {
+      const t = this.peek();
+      this.errors.push({ msg: `Syntax error: expected ';' after statement, got '${t.value}'`, line: t.line, col: t.col });
+      this.skipToSemicolon();
+    }
+    return { type:'ExprStmt', expr };
+  }
+
+  parseExpr() {
+    this.step('Expr → Term (Op Term)*', '');
+    if (++this.depth > this.maxDepth) {
+      this.depth--;
+      this.errors.push({ msg: `Expression too deeply nested (max ${this.maxDepth} levels)`, line: this.peek().line, col: this.peek().col });
+      return { type: 'Literal', kind: 'number', value: '0' };
+    }
+    const result = this.parseAssign();
+    this.depth--;
+    return result;
+  }
+
+  parseAssign() {
+    let left = this.parseTernary();
+    if (this.match('OP','=') || this.match('OP','+=') || this.match('OP','-=') ||
+        this.match('OP','*=') || this.match('OP','/=')) {
+      const op = this.tokens[this.pos++];
+      const right = this.parseAssign();
+      return { type:'BinaryOp', op: op.value, left, right, lineNo: op.line };
+    }
+    return left;
+  }
+
+  parseTernary() {
+    let cond = this.parseCompar();
+    if (this.match('OP','?')) {
+      this.consume('OP','?');
+      const trueExpr = this.parseTernary(); // Allow nested ternary
+      if (!this.consume('PUNCT',':')) {
+        this.errors.push({ msg: `Syntax error: expected ':' in ternary expression`, line: this.peek().line, col: this.peek().col });
+        return cond;
+      }
+      const falseExpr = this.parseTernary(); // Allow nested
+      return { type:'TernaryOp', condition: cond, trueExpr, falseExpr };
+    }
+    return cond;
+  }
+
+  parseCompar() {
+    let left = this.parseAddSub();
+    while (['==','!=','<','>','<=','>=','&&','||'].includes(this.peek().value)) {
+      const op = this.tokens[this.pos++];
+      const right = this.parseAddSub();
+      // Check for invalid operator sequences (e.g., x + *)
+      if (this.peek().type === 'OP' && ['==','!=','<','>','<=','>=','&&','||','+','-','*','/','%'].includes(this.peek().value)) {
+        const next = this.peek();
+        this.errors.push({ msg: `Syntax error: unexpected operator '${next.value}' after '${op.value}'`, line: next.line, col: next.col });
+        break;
+      }
+      left = { type:'BinaryOp', op: op.value, left, right, lineNo: op.line };
+    }
+    return left;
+  }
+
+  parseAddSub() {
+    let left = this.parseMulDiv();
+    while ((this.peek().type==='OP') && (this.peek().value==='+' || this.peek().value==='-')) {
+      const op = this.tokens[this.pos++];
+      const right = this.parseMulDiv();
+      // Check for invalid operator sequences
+      if (this.peek().type === 'OP' && ['*','/','%'].includes(this.peek().value)) {
+        const next = this.peek();
+        this.errors.push({ msg: `Syntax error: unexpected operator '${next.value}' after '${op.value}'`, line: next.line, col: next.col });
+        break;
+      }
+      left = { type:'BinaryOp', op: op.value, left, right, lineNo: op.line };
+    }
+    return left;
+  }
+
+  parseMulDiv() {
+    let left = this.parseUnary();
+    while ((this.peek().type==='OP') && ['*','/','%'].includes(this.peek().value)) {
+      const op = this.tokens[this.pos++];
+      // Warn on division by zero (compile-time detectable)
+      if (op.value === '/' || op.value === '%') {
+        const next = this.peek();
+        if (next.type === 'NUMBER' && (next.value === '0' || next.value === '0.0')) {
+          this.errors.push({ msg: `Warning: division by zero (${op.value} with 0)`, line: next.line, col: next.col });
+        }
+      }
+      const right = this.parseUnary();
+      left = { type:'BinaryOp', op: op.value, left, right, lineNo: op.line };
+    }
+    return left;
+  }
+
+  parseUnary() {
+    if (this.match('OP','!') || this.match('OP','-') || this.match('OP','++') || this.match('OP','--')) {
+      const op = this.tokens[this.pos++];
+      const operand = this.parsePrimary();
+      return { type:'UnaryOp', op: op.value, operand, lineNo: op.line };
+    }
+    return this.parsePrimary();
+  }
+
+  parsePrimary() {
+    const t = this.peek();
+    if (t.type==='NUMBER')   { this.pos++; return { type:'Literal', kind:'number', value: t.value, lineNo: t.line }; }
+    if (t.type==='STRING')   { this.pos++; return { type:'Literal', kind:'string', value: t.value, lineNo: t.line }; }
+    if (t.type==='CHAR_LIT') { this.pos++; return { type:'Literal', kind:'char',   value: t.value, lineNo: t.line }; }
+    if (t.type==='KEYWORD' && (t.value==='true'||t.value==='false')) {
+      this.pos++; return { type:'Literal', kind:'bool', value: t.value, lineNo: t.line };
+    }
+    if (t.type==='IDENT') {
+      this.pos++;
+      const name = t.value;
+      // function call
+      if (this.match('PUNCT','(')) {
+        this.consume('PUNCT','(');
+        const args = [];
+        let hasError = false;
+        
+        while (!this.match('PUNCT',')') && this.peek().type!=='EOF') {
+          args.push(this.parseExpr());
+          
+          if (this.match('PUNCT',',')) {
+            this.consume('PUNCT',',');
+          } else if (this.match('PUNCT',')')) {
+            break;
+          } else if (!hasError) {
+            const next = this.peek();
+            this.errors.push({ msg: `Syntax error: expected ',' or ')' in function call to '${name}', got '${next.value}'`, line: next.line, col: next.col });
+            hasError = true;
+            while (!this.match('PUNCT',',') && !this.match('PUNCT',')') && this.peek().type !== 'EOF') {
+              this.pos++;
+            }
+            if (this.match('PUNCT',',')) this.consume('PUNCT',',');
+            else break;
+          }
+        }
+        
+        if (!this.consume('PUNCT',')')) {
+          const t2 = this.peek();
+          this.errors.push({ msg: `Syntax error: expected ')' to close function call, got '${t2.value}'`, line: t2.line, col: t2.col });
+        }
+        return { type:'FuncCall', name: name, args, lineNo: t.line };
+      }
+      // post-increment / decrement
+      if (this.match('OP','++')) { this.pos++; return { type:'UnaryOp', op:'++ (post)', operand:{ type:'Identifier', name, lineNo: t.line }, lineNo: t.line }; }
+      if (this.match('OP','--')) { this.pos++; return { type:'UnaryOp', op:'-- (post)', operand:{ type:'Identifier', name, lineNo: t.line }, lineNo: t.line }; }
+      return { type:'Identifier', name: name, lineNo: t.line };
+    }
+    if (t.value==='(') {
+      this.consume('PUNCT','(');
+      const e = this.parseExpr();
+      if (!this.consume('PUNCT',')')) {
+        const t2 = this.peek();
+        this.errors.push({ msg: `Syntax error: expected ')' after expression, got '${t2.value}'`, line: t2.line, col: t2.col });
+      }
+      return e;
+    }
+    this.pos++;
+    return { type:'Unknown', token: t, lineNo: t.line };
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   SEMANTIC ANALYSER
+═══════════════════════════════════════════════ */
+function semanticAnalysis(ast, originalTokens) {
+  const symTable = [];
+  const errors   = [];
+  const warnings = [];
+  let   tid      = 1;
+  
+  // Use Map for O(1) lookups instead of array.find()
+  const symMap = new Map();
+  const functionDefs = new Map();
+
+  // pull in #include info from raw tokens
+  const includes = originalTokens.filter(t=>t.type==='PREPROC').map(t=>({
+    directive: t.value, lib: t.lib
+  }));
+  const hasIostream = includes.some(i => i.lib === 'iostream');
+  const hasUsingStd = (ast.declarations || []).some(d => d.type === 'UsingDirective' && d.namespace === 'std');
+
+  function nodeUsesIO(node) {
+    if (!node) return false;
+    if (node.type === 'CoutStmt' || node.type === 'CinStmt') return true;
+    if (node.type === 'ExprStmt') return nodeUsesIO(node.expr);
+    if (node.type === 'VarDecl') return nodeUsesIO(node.init);
+    if (node.type === 'Block') return (node.statements || []).some(nodeUsesIO);
+    if (node.type === 'BinaryOp') return nodeUsesIO(node.left) || nodeUsesIO(node.right);
+    if (node.type === 'UnaryOp') return nodeUsesIO(node.operand);
+    if (node.type === 'FuncCall') return node.name === 'cout' || node.name === 'cin' || (node.args || []).some(nodeUsesIO);
+    return false;
+  }
+
+  function astUsesIO(astNode) {
+    if (!astNode) return false;
+    if ((astNode.declarations || []).some(nodeUsesIO)) return true;
+    if ((astNode.functions || []).some(fn => nodeUsesIO(fn.body))) return true;
+    return false;
+  }
+
+  if (astUsesIO(ast)) {
+    if (!hasIostream) {
+      errors.push({ msg: "Missing '#include <iostream>' required for cin/cout usage", line: 1 });
+    }
+    if (!hasUsingStd) {
+      errors.push({ msg: "Missing 'using namespace std;' required for cin/cout usage", line: 1 });
+    }
+  }
+
+  function checkExpr(node, scope, declared, depth = 0) {
+    if (depth > 100) return 'unknown';
+    if (!node) return 'unknown';
+    const ln = node.lineNo || node.line || '?';
+
+    if (node.type === 'Literal') {
+      return node.kind==='number' ? (node.value.includes('.')?'float':'int') : node.kind;
+    }
+    if (node.type === 'Identifier') {
+      if (!declared.has(node.name) && !['cout','cin','endl','std','printf','scanf'].includes(node.name)) {
+        if (!errors.some(e => e.msg.includes(`Undeclared variable '${node.name}'`))) {
+          errors.push({ msg:`Undeclared variable '${node.name}'`, line: ln });
+        }
+        return 'unknown';
+      }
+      const key = `${node.name}@${scope}`;
+      const t = symMap.get(key) || symMap.get(`${node.name}@global`) || 'unknown';
+      // Guard: only return known type strings
+      const VALID_TYPES = new Set(['int','float','double','char','bool','void','string','unknown']);
+      return VALID_TYPES.has(t) ? t : 'unknown';
+    }
+    if (node.type === 'BinaryOp') {
+      const lt = checkExpr(node.left, scope, declared, depth + 1);
+      const rt = checkExpr(node.right, scope, declared, depth + 1);
+      const numericTypes = ['int', 'float', 'double'];
+
+      if (['+', '-', '*', '/', '%'].includes(node.op)) {
+        if (!numericTypes.includes(lt) || !numericTypes.includes(rt)) {
+          if (lt !== 'unknown' && rt !== 'unknown') {
+            if (!(node.op === '+' && lt === 'string' && rt === 'string')) {
+              errors.push({ msg: `Type error: operator '${node.op}' requires numeric operands, got ${lt} and ${rt}`, line: ln });
+            }
+          }
+        }
+      } else if (['==', '!=', '<', '>', '<=', '>='].includes(node.op)) {
+        if (lt !== rt && lt !== 'unknown' && rt !== 'unknown') {
+          if (!(numericTypes.includes(lt) && numericTypes.includes(rt))) {
+            errors.push({ msg: `Type error: cannot compare ${lt} and ${rt} with '${node.op}'`, line: ln });
+          }
+        }
+      } else if (['&&', '||'].includes(node.op)) {
+        if (lt !== 'bool' && lt !== 'unknown') {
+          errors.push({ msg: `Type error: left operand of '${node.op}' must be bool, got ${lt}`, line: ln });
+        }
+        if (rt !== 'bool' && rt !== 'unknown') {
+          errors.push({ msg: `Type error: right operand of '${node.op}' must be bool, got ${rt}`, line: ln });
+        }
+      }
+
+      if (['=', '+=', '-=', '*=', '/='].includes(node.op)) {
+        if (lt !== rt && lt !== 'unknown' && rt !== 'unknown') {
+          if (!(numericTypes.includes(lt) && numericTypes.includes(rt))) {
+            errors.push({ msg: `Type error: cannot assign ${rt} to ${lt} variable`, line: ln });
+          }
+        }
+      }
+      return lt;
+    }
+    if (node.type === 'UnaryOp') {
+      const opType = checkExpr(node.operand, scope, declared, depth + 1);
+      if (node.op === '!' && opType === 'string') {
+        errors.push({ msg: `Type error: cannot apply '!' operator to string`, line: ln });
+      }
+      return opType;
+    }
+    if (node.type === 'FuncCall') {
+      const funcDef = functionDefs.get(node.name);
+      if (!funcDef && !['cout','cin','endl','printf','scanf'].includes(node.name)) {
+        if (!errors.some(e => e.msg.includes(`Undeclared function '${node.name}'`))) {
+          errors.push({ msg: `Undeclared function '${node.name}()'`, line: node.lineNo || ln });
+        }
+      } else if (funcDef && funcDef[0] !== node.args.length) {
+        if (!errors.some(e => e.msg.includes(`expects ${funcDef[0]} argument`))) {
+          errors.push({ msg: `Function '${node.name}()' expects ${funcDef[0]} argument${funcDef[0]!==1?'s':''}, got ${node.args.length}`, line: node.lineNo || ln });
+        }
+      }
+      if (node.args && depth < 50) {
+        node.args.forEach(arg => checkExpr(arg, scope, declared, depth + 1));
+      }
+      return funcDef ? funcDef[1] : 'unknown';
+    }
+    return 'unknown';
+  }
+
+  function walkStmt(node, scope, declared, expectedReturnType = null) {
+    if (!node) return;
+    const ln = node.lineNo || node.line || '?';
+
+    if (node.type === 'VarDecl') {
+      if (!node.dataType) {
+        errors.push({ msg: `Syntax error: missing type in declaration`, line: ln });
+        return;
+      }
+      if (declared.has(node.name)) {
+        errors.push({ msg: `Redeclaration of variable '${node.name}'`, line: ln });
+      }
+      declared.add(node.name);
+
+      const exprType = node.init ? checkExpr(node.init, scope, declared) : null;
+      if (exprType && node.dataType && exprType!==node.dataType && exprType!=='unknown') {
+        if (!((node.dataType==='float'||node.dataType==='double') && exprType==='int')) {
+          warnings.push({ msg: `Type mismatch: assigning ${exprType} to ${node.dataType} variable '${node.name}'`, line: ln });
+        }
+        if ((node.dataType === 'int' || node.dataType === 'float') && exprType === 'string') {
+          errors.push({ msg: `Type error: cannot assign string to ${node.dataType} variable '${node.name}'`, line: ln });
+        }
+      }
+      const sym = { id: tid++, name: node.name, dataType: node.dataType, scope, value: node.init ? exprToStr(node.init) : '—', status:'ok' };
+      symTable.push(sym);
+      // Only store valid type strings in symMap
+      const validTypeStr = ['int','float','double','char','bool','void','string'].includes(node.dataType) ? node.dataType : 'unknown';
+      symMap.set(`${node.name}@${scope}`, validTypeStr);
+    }
+    else if (node.type==='CoutStmt') {
+      node.args?.forEach(a => checkExpr(a, scope, declared));
+    }
+    else if (node.type==='CinStmt') {
+      node.variables?.forEach(v => {
+        if (!declared.has(v)) {
+          errors.push({ msg:`Undeclared variable '${v}' in cin`, line: ln });
+        }
+      });
+    }
+    else if (node.type==='ReturnStmt') {
+      if (node.value) {
+        const valType = checkExpr(node.value, scope, declared);
+        if (expectedReturnType && valType !== expectedReturnType && valType !== 'unknown') {
+          if (!((expectedReturnType === 'float' || expectedReturnType === 'double') && valType === 'int')) {
+            errors.push({ msg: `Return type mismatch: expected '${expectedReturnType}', got '${valType}'`, line: ln });
+          }
+        }
+      } else if (expectedReturnType && expectedReturnType !== 'void') {
+        errors.push({ msg: `Return type mismatch: expected '${expectedReturnType}', got 'void'`, line: ln });
+      }
+    }
+    else if (node.type==='ExprStmt') {
+      checkExpr(node.expr, scope, declared);
+    }
+    else if (node.type==='IfStmt') {
+      if (!node.condition) {
+        errors.push({ msg: `Syntax error: if statement missing condition`, line: ln });
+      }
+      checkExpr(node.condition, scope, declared);
+      walkBlock(node.then, scope, new Set(declared), expectedReturnType);
+      if (node.else) walkBlock(node.else, scope, new Set(declared), expectedReturnType);
+    }
+    else if (node.type==='WhileStmt') {
+      if (!node.condition) {
+        errors.push({ msg: `Syntax error: while statement missing condition`, line: ln });
+      }
+      checkExpr(node.condition, scope, declared);
+      walkBlock(node.body, scope, new Set(declared));
+    }
+    else if (node.type==='ForStmt') {
+      const inner = new Set(declared);
+      if (node.init) walkStmt(node.init, scope, inner);
+      if (node.condition) checkExpr(node.condition, scope, inner);
+      if (node.update) checkExpr(node.update, scope, inner);
+      walkBlock(node.body, scope, inner);
+    }
+  }
+
+  function walkBlock(block, scope, declared, expectedReturnType = null) {
+    if (!block || !block.statements) return;
+    block.statements.forEach(s => walkStmt(s, scope, declared, expectedReturnType));
+  }
+
+  // Fast track: skip if no functions/declarations
+  if (!ast.functions?.length && !ast.declarations?.length) {
+    return { symTable, errors, warnings, includes };
+  }
+
+  // global declarations
+  const globalDecl = new Set(['cout','cin','endl','std','main','printf','scanf']);
+  ast.declarations?.forEach(d => {
+    if (d.type === 'UsingDirective') {
+      const ns = d.namespace;
+      if (ns && ns !== 'std') {
+        errors.push({ msg: `Semantic error: unknown namespace '${ns}' in using directive`, line: d.lineNo || '?' });
+      }
+      symTable.push({ id: tid++, name: `using namespace ${ns||'?'}`, dataType:'namespace', scope:'global', value:'', status: ns === 'std' ? 'ok' : 'err' });
+    } else {
+      walkStmt(d, 'global', globalDecl);
+    }
+  });
+
+  // First pass: register all function definitions
+  ast.functions?.forEach(fn => {
+    if (!fn.returnType) {
+      errors.push({ msg: `Syntax error: function '${fn.name}' missing return type`, line: fn.lineNo || '?' });
+    }
+    functionDefs.set(fn.name, [fn.params?.length || 0, fn.returnType]);
+    globalDecl.add(fn.name);
+  });
+
+  // Second pass: check function bodies
+  ast.functions?.forEach(fn => {
+    const funcSymbolIndex = symTable.length;
+    symTable.push({ id: tid++, name: fn.name+'()', dataType: fn.returnType, scope:'global', value:'function', status:'ok' });
+    const localDecl = new Set(globalDecl);
+    const errorCountBefore = errors.length;
+
+    fn.params?.forEach(p => {
+      localDecl.add(p.name);
+      symTable.push({ id: tid++, name: p.name, dataType: p.dataType, scope: fn.name, value:'(param)', status:'ok' });
+      const validParamType = ['int','float','double','char','bool','void','string'].includes(p.dataType) ? p.dataType : 'unknown';
+      symMap.set(`${p.name}@${fn.name}`, validParamType);
+    });
+    walkBlock(fn.body, fn.name, localDecl, fn.returnType);
+
+    // Check for return statement in non-void functions
+    if (fn.returnType !== 'void' && !blockHasReturn(fn.body)) {
+      errors.push({ msg: `Semantic error: function '${fn.name}' has return type '${fn.returnType}' but does not contain a return statement`, line: fn.lineNo || '?' });
+    }
+
+    if (errors.length > errorCountBefore) {
+      symTable[funcSymbolIndex].status = 'error';
+    }
+  });
+
+  // Check for required main function
+  const hasMain = ast.functions?.some(fn => fn.name === 'main' && fn.returnType === 'int');
+  if (!hasMain) {
+    errors.push({ msg: "No 'int main()' function declared - program cannot run", line: '?' });
+  }
+
+  return { symTable, errors, warnings, includes };
+}
+
+function blockHasReturn(block) {
+  if (!block || !block.statements) return false;
+  return block.statements.some(stmt => stmt.type === 'ReturnStmt');
+}
+
+function exprToStr(node) {
+  if (!node) return '';
+  if (node.type==='Literal') return String(node.value);
+  if (node.type==='Identifier') return node.name;
+  if (node.type==='BinaryOp') return `${exprToStr(node.left)} ${node.op} ${exprToStr(node.right)}`;
+  if (node.type==='UnaryOp')  return `${node.op}${exprToStr(node.operand)}`;
+  if (node.type==='FuncCall') return `${node.name}(${node.args.map(exprToStr).join(', ')})`;
+  return '…';
+}
+
+/* ═══════════════════════════════════════════════
+   TAC GENERATOR + OPTIMISER
+═══════════════════════════════════════════════ */
+class TACGen {
+  constructor() { this.temp=0; this.label=0; this.code=[]; }
+  newTemp()  { return `t${++this.temp}`; }
+  newLabel() { return `L${++this.label}`; }
+  emit(line) { this.code.push(line); }
+
+  genProgram(ast) {
+    ast.functions?.forEach(fn => this.genFunc(fn));
+    return this.code;
+  }
+
+  genFunc(fn) {
+    this.emit({ kind:'label', label: `${fn.name}:` });
+    this.emit({ kind:'begin', text: `BeginFunc ${fn.name}` });
+    fn.params?.forEach(p => this.emit({ kind:'param', text: `  param ${p.name} : ${p.dataType}` }));
+    this.genBlock(fn.body);
+    this.emit({ kind:'end', text: `EndFunc ${fn.name}` });
+    this.emit({ kind:'blank' });
+  }
+
+  genBlock(block) {
+    if (!block) return;
+    block.statements?.forEach(s => this.genStmt(s));
+  }
+
+  genStmt(node) {
+    if (!node) return;
+    switch(node.type) {
+      case 'VarDecl': {
+        if (node.init) {
+          const t = this.genExpr(node.init);
+          this.emit({ kind:'assign', text:`  ${node.name} = ${t}` });
+        } else {
+          this.emit({ kind:'decl', text:`  ${node.name}: ${node.dataType}` });
+        }
+        break;
+      }
+      case 'ExprStmt': this.genExpr(node.expr); break;
+      case 'ReturnStmt': {
+        if (node.value) {
+          const t = this.genExpr(node.value);
+          this.emit({ kind:'return', text:`  return ${t}` });
+        } else {
+          this.emit({ kind:'return', text:`  return` });
+        }
+        break;
+      }
+      case 'CoutStmt': {
+        node.args.forEach(a => {
+          const t = this.genExpr(a);
+          this.emit({ kind:'io', text:`  print ${t}` });
+        });
+        break;
+      }
+      case 'CinStmt': {
+        node.variables.forEach(v => this.emit({ kind:'io', text:`  read ${v}` }));
+        break;
+      }
+      case 'IfStmt': {
+        const cond = this.genExpr(node.condition);
+        const lElse = this.newLabel();
+        const lEnd  = this.newLabel();
+        this.emit({ kind:'branch', text:`  ifFalse ${cond} goto ${lElse}` });
+        this.genBlock(node.then);
+        if (node.else) this.emit({ kind:'jump', text:`  goto ${lEnd}` });
+        this.emit({ kind:'label', label:`${lElse}:` });
+        if (node.else) { this.genBlock(node.else); this.emit({ kind:'label', label:`${lEnd}:` }); }
+        break;
+      }
+      case 'WhileStmt': {
+        const lTop = this.newLabel();
+        const lEnd = this.newLabel();
+        this.emit({ kind:'label', label:`${lTop}:` });
+        const cond = this.genExpr(node.condition);
+        this.emit({ kind:'branch', text:`  ifFalse ${cond} goto ${lEnd}` });
+        this.genBlock(node.body);
+        this.emit({ kind:'jump',   text:`  goto ${lTop}` });
+        this.emit({ kind:'label',  label:`${lEnd}:` });
+        break;
+      }
+      case 'ForStmt': {
+        const lTop = this.newLabel();
+        const lEnd = this.newLabel();
+        if (node.init) this.genStmt(node.init);
+        this.emit({ kind:'label', label:`${lTop}:` });
+        if (node.condition) {
+          const cond = this.genExpr(node.condition);
+          this.emit({ kind:'branch', text:`  ifFalse ${cond} goto ${lEnd}` });
+        }
+        this.genBlock(node.body);
+        if (node.update) this.genExpr(node.update);
+        this.emit({ kind:'jump',  text:`  goto ${lTop}` });
+        this.emit({ kind:'label', label:`${lEnd}:` });
+        break;
+      }
+    }
+  }
+
+  genExpr(node) {
+    if (!node) return '?';
+    if (node.type==='Literal')    return String(node.value);
+    if (node.type==='Identifier') return node.name;
+    if (node.type==='FuncCall') {
+      node.args.forEach((a,i) => {
+        const t = this.genExpr(a);
+        this.emit({ kind:'param', text:`  param ${t}` });
+      });
+      const r = this.newTemp();
+      this.emit({ kind:'call', text:`  ${r} = call ${node.name}, ${node.args.length}` });
+      return r;
+    }
+    if (node.type==='UnaryOp') {
+      const op = this.genExpr(node.operand);
+      const r  = this.newTemp();
+      this.emit({ kind:'assign', text:`  ${r} = ${node.op} ${op}` });
+      return r;
+    }
+    if (node.type==='BinaryOp') {
+      if (['=','+=','-=','*=','/='].includes(node.op)) {
+        const right = this.genExpr(node.right);
+        const lhs   = exprToStr(node.left);
+        if (node.op==='=') this.emit({ kind:'assign', text:`  ${lhs} = ${right}` });
+        else {
+          const realOp = node.op[0];
+          const r2 = this.newTemp();
+          this.emit({ kind:'assign', text:`  ${r2} = ${lhs} ${realOp} ${right}` });
+          this.emit({ kind:'assign', text:`  ${lhs} = ${r2}` });
+        }
+        return lhs;
+      }
+      const lt = this.genExpr(node.left);
+      const rt = this.genExpr(node.right);
+      const r  = this.newTemp();
+      this.emit({ kind:'assign', text:`  ${r} = ${lt} ${node.op} ${rt}` });
+      return r;
+    }
+    return '?';
+  }
+}
+
+/* ─── TAC Optimisation Passes ─── */
+function optimizeTAC(lines) {
+  if (!lines || lines.length === 0) return lines;
+
+  // ── helpers ──────────────────────────────────────────────────────────────
+  const BIN_RE   = /^\s*(\w+)\s*=\s*(-?[\d.]+)\s*([\+\-\*\/\%])\s*(-?[\d.]+)\s*$/;
+  const COPY_RE  = /^\s*(\w+)\s*=\s*(-?[\d.]+)\s*$/;
+  const VAR_RE   = /^\s*(\w+)\s*=\s*(\w+)\s*$/;
+  const BIN_ANY  = /^\s*(\w+)\s*=\s*(\S+)\s*([\+\-\*\/\%<>=!&|]+)\s*(\S+)\s*/;
+  const DEF_RE   = /^\s*(t\d+)\s*=/;
+  const USE_RE   = /\bt\d+\b/g;
+
+  function fmtNum(v) {
+    return Number.isInteger(v) ? String(v) : parseFloat(v.toFixed(6)).toString();
+  }
+
+  // ── Pass 1: Constant Folding + Constant Propagation ──────────────────────
+  const consts = {};   // temp/var → numeric value
+
+  function subConsts(text) {
+    if (!text.includes('=')) return [text, false];
+    const eq = text.indexOf('=');
+    const lhs = text.slice(0, eq + 1);
+    let rhs = text.slice(eq + 1);
+    let changed = false;
+    for (const [k, v] of Object.entries(consts)) {
+      const re = new RegExp(`\\b${k}\\b`, 'g');
+      const newRhs = rhs.replace(re, fmtNum(v));
+      if (newRhs !== rhs) { rhs = newRhs; changed = true; }
+    }
+    return [lhs + rhs, changed];
+  }
+
+  let pass1 = [];
+  for (const line of lines) {
+    if (line.kind !== 'assign') {
+      // Clear consts at function boundaries
+      if (line.kind === 'begin' || line.kind === 'end') Object.keys(consts).forEach(k => delete consts[k]);
+      pass1.push({ ...line });
+      continue;
+    }
+    const t = line.text;
+
+    // 1a. Binary fold: dest = num op num
+    let m = t.match(BIN_RE);
+    if (m) {
+      const [, dest, a, op, b] = m;
+      let val;
+      switch(op) {
+        case '+': val = +a + +b; break;
+        case '-': val = +a - +b; break;
+        case '*': val = +a * +b; break;
+        case '/': val = +b !== 0 ? +a / +b : null; break;
+        case '%': val = +b !== 0 ? +a % +b : null; break;
+      }
+      if (val !== null && val !== undefined) {
+        consts[dest] = val;
+        pass1.push({ ...line, text: `  ${dest} = ${fmtNum(val)}   // folded: ${a} ${op} ${b}`, folded: true });
+        continue;
+      }
+    }
+
+    // 1b. Copy constant: dest = num
+    m = t.match(COPY_RE);
+    if (m) {
+      const [, dest, val] = m;
+      consts[dest] = +val;
+      pass1.push({ ...line });
+      continue;
+    }
+
+    // 1c. Copy propagation: dest = known_temp
+    m = t.match(VAR_RE);
+    if (m && consts[m[2]] !== undefined) {
+      const [, dest, src] = m;
+      consts[dest] = consts[src];
+      pass1.push({ ...line, text: `  ${dest} = ${fmtNum(consts[src])}   // propagated from ${src}`, folded: true });
+      continue;
+    }
+
+    // 1d. Substitute known consts into RHS, then try to fold again
+    const [newText, changed] = subConsts(t);
+    if (changed) {
+      const m2 = newText.match(BIN_RE);
+      if (m2) {
+        const [, dest2, a2, op2, b2] = m2;
+        let val2;
+        switch(op2) {
+          case '+': val2 = +a2 + +b2; break;
+          case '-': val2 = +a2 - +b2; break;
+          case '*': val2 = +a2 * +b2; break;
+          case '/': val2 = +b2 !== 0 ? +a2 / +b2 : null; break;
+          case '%': val2 = +b2 !== 0 ? +a2 % +b2 : null; break;
+        }
+        if (val2 !== null && val2 !== undefined) {
+          consts[dest2] = val2;
+          pass1.push({ ...line, text: `  ${dest2} = ${fmtNum(val2)}   // folded: ${a2} ${op2} ${b2}`, folded: true });
+          continue;
+        }
+      }
+      pass1.push({ ...line, text: newText.trimEnd() + '   // propagated', folded: true });
+      continue;
+    }
+    pass1.push({ ...line });
+  }
+
+  // ── Pass 2: Common Subexpression Elimination (CSE) ───────────────────────
+  const exprMap = {};   // "a op b" → first dest temp
+
+  function invalidateCSE(varName) {
+    for (const key of Object.keys(exprMap)) {
+      if (new RegExp(`\\b${varName}\\b`).test(key)) delete exprMap[key];
+    }
+  }
+
+  let pass2 = [];
+  for (const line of pass1) {
+    if (line.kind === 'begin' || line.kind === 'end') {
+      Object.keys(exprMap).forEach(k => delete exprMap[k]);
+      pass2.push({ ...line });
+      continue;
+    }
+    if (line.kind !== 'assign') { pass2.push({ ...line }); continue; }
+
+    const m = line.text.match(BIN_ANY);
+    if (m) {
+      const [, dest, a, op, b] = m;
+      // Canonical key (commutative ops)
+      const key = ['+','*','==','!='].includes(op)
+        ? `${[a,b].sort().join(` ${op} `)}`
+        : `${a} ${op} ${b}`;
+
+      if (exprMap[key] && exprMap[key] !== dest) {
+        const prev = exprMap[key];
+        pass2.push({ ...line, text: `  ${dest} = ${prev}   // CSE: reuse (${key})`, folded: true });
+        invalidateCSE(dest);
+        continue;
+      }
+      exprMap[key] = dest;
+      invalidateCSE(dest);
+    } else {
+      // Simple assignment — invalidate dest
+      const lm = line.text.match(/^\s*(\w+)\s*=/);
+      if (lm) invalidateCSE(lm[1]);
+    }
+    pass2.push({ ...line });
+  }
+
+  // ── Pass 3: Strength Reduction ────────────────────────────────────────────
+  // x * 0 → 0 | x * 1 → x | x / 1 → x | x * 2 → x + x | x * 2^n → x << n
+  const SR_RE = /^\s*(\w+)\s*=\s*(\S+)\s*([\*\/])\s*(-?[\d.]+)\s*$/;
+
+  let pass3 = [];
+  for (const line of pass2) {
+    if (line.kind !== 'assign') { pass3.push({ ...line }); continue; }
+    const m = line.text.match(SR_RE);
+    if (m) {
+      const [, dest, varName, op, numStr] = m;
+      const num = parseFloat(numStr);
+      if (op === '*') {
+        if (num === 0) {
+          pass3.push({ ...line, text: `  ${dest} = 0   // strength: ${varName} * 0`, folded: true });
+          continue;
+        }
+        if (num === 1) {
+          pass3.push({ ...line, text: `  ${dest} = ${varName}   // strength: ${varName} * 1`, folded: true });
+          continue;
+        }
+        if (num === 2) {
+          pass3.push({ ...line, text: `  ${dest} = ${varName} + ${varName}   // strength: x*2 → x+x`, folded: true });
+          continue;
+        }
+        if (num > 0 && Number.isInteger(num) && (num & (num - 1)) === 0) {
+          const shift = Math.log2(num);
+          pass3.push({ ...line, text: `  ${dest} = ${varName} << ${shift}   // strength: x*${num} → x<<${shift}`, folded: true });
+          continue;
+        }
+      }
+      if (op === '/' && num === 1) {
+        pass3.push({ ...line, text: `  ${dest} = ${varName}   // strength: ${varName} / 1`, folded: true });
+        continue;
+      }
+    }
+    pass3.push({ ...line });
+  }
+
+  // ── Pass 4: Dead Code Elimination ─────────────────────────────────────────
+  // Tracks BOTH temporaries (t1, t2…) AND named user variables.
+  // A variable is dead if it is assigned but its value is never read afterwards.
+  // Named variables that are used in print/read/return/call are always live.
+
+  // Step A — collect every variable that is READ anywhere in the whole function.
+  // We do this per-function so a variable in one function doesn't keep another alive.
+  // For simplicity we do one global pass (safe — only marks things dead if truly unused).
+
+  const allRead = new Set();   // every name that appears on a RHS / in io/return/call/param
+
+  for (const line of pass3) {
+    const text = line.text || '';
+    if (line.kind === 'assign') {
+      // RHS is everything after the first '='
+      const eqIdx = text.indexOf('=');
+      if (eqIdx !== -1) {
+        const rhs = text.slice(eqIdx + 1);
+        for (const name of (rhs.match(/\b[a-zA-Z_]\w*\b/g) || [])) allRead.add(name);
+      }
+    } else if (['return', 'io', 'param', 'branch', 'call'].includes(line.kind)) {
+      // Every identifier in these lines is a use
+      for (const name of (text.match(/\b[a-zA-Z_]\w*\b/g) || [])) allRead.add(name);
+    }
+  }
+
+  // Step B — mark any assignment whose LHS is never read as dead.
+  // Exclude: function names, type keywords, param declarations, labels.
+  const TYPE_KW = new Set(['int','float','double','char','bool','void','string',
+                            'param','return','print','read','call','BeginFunc','EndFunc']);
+
+  const ASSIGN_LHS = /^\s*([a-zA-Z_]\w*)\s*=/;
+
+  const pass4 = pass3.map(line => {
+    if (line.kind !== 'assign' && line.kind !== 'decl') return line;
+    const text = line.text || '';
+    const lm = text.match(ASSIGN_LHS);
+    if (!lm) return line;
+    const dest = lm[1];
+    // Never kill: keywords, things that are read somewhere, or lines that are already dead
+    if (TYPE_KW.has(dest)) return line;
+    if (allRead.has(dest)) return line;
+    // Dead — assigned but value never consumed
+    return { ...line, dead: true };
+  });
+
+  return pass4;
+}
+
+
+/* ═══════════════════════════════════════════════
+   CFG RULES
+═══════════════════════════════════════════════ */
+const CFG_RULES = [
+  { nt:'Program',        prod:['Preproc*  UsingDirective*  Decl*  FunctionDef*'] },
+  { nt:'Preproc',        prod:['#include < id >  |  #include " id "'] },
+  { nt:'UsingDirective', prod:['using namespace id ;'] },
+  { nt:'FunctionDef',    prod:['Type id ( Params ) Block'] },
+  { nt:'Params',         prod:['ε  |  Param (, Param)*'] },
+  { nt:'Param',          prod:['Type id'] },
+  { nt:'Block',          prod:['{ Stmt* }'] },
+  { nt:'Stmt',           prod:['VarDecl  |  ExprStmt  |  ReturnStmt  |  CoutStmt  |  CinStmt'] },
+  { nt:'VarDecl',        prod:['Type id (= Expr)? ;'] },
+  { nt:'CoutStmt',       prod:['cout (<< Expr)+ ;'] },
+  { nt:'CinStmt',        prod:['cin (>> id)+ ;'] },
+  { nt:'ReturnStmt',     prod:['return Expr? ;'] },
+  { nt:'ExprStmt',       prod:['Expr ;'] },
+  { nt:'Expr',           prod:['Assign'] },
+  { nt:'Assign',         prod:['Compar  |  Compar (= | += | -= | *= | /=) Assign'] },
+  { nt:'Compar',         prod:['AddSub  |  AddSub (== | != | < | > | <= | >= | && | ||) Compar'] },
+  { nt:'AddSub',         prod:['MulDiv  |  MulDiv (+ | -) AddSub'] },
+  { nt:'MulDiv',         prod:['Unary   |  Unary (* | / | %) MulDiv'] },
+  { nt:'Unary',          prod:['Primary  |  (! | - | ++ | --) Unary'] },
+  { nt:'Primary',        prod:['num  |  str  |  true  |  false  |  id (Expr*)?  |  ( Expr )'] },
+  { nt:'Type',           prod:['int  |  float  |  double  |  char  |  bool  |  void  |  string'] },
+];
+
+/* ═══════════════════════════════════════════════
+   SAMPLE CODE
+═══════════════════════════════════════════════ */
+const SAMPLE = `#include <iostream>
+#include <string>
+using namespace std;
+
+int add(int a, int b) {
+    int result = a + b;
+    return result;
+}
+
+float average(float x, float y) {
+    float sum = x + y;
+    float result = sum / 2;
+    return result;
+}
+
+int compute() {
+    int x = 5 + 3;
+    int y = x * 2;
+    int z = 10 - 4;
+    return y + z;
+}
+
+int main() {
+    int n;
+    cout << "Enter a number: ";
+    cin >> n;
+
+    int doubled = n * 2;
+    float avg = average(3.5, 4.5);
+    
+    cout << "Big number!" << endl;
+
+    cout << "add(3,4) = " << add(3, 4) << endl;
+    cout << "compute() = " << compute() << endl;
+    return 0;
+}
+`;
+
+/* ═══════════════════════════════════════════════
+   AST RENDERER
+═══════════════════════════════════════════════ */
+const { useState, useCallback, useRef, useEffect } = React;
+
+function ASTNode({ node, depth=0 }) {
+  const [open, setOpen] = useState(depth < 3);
+  if (!node || typeof node !== 'object') return null;
+  const children = [];
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'type') continue;
+    if (Array.isArray(v)) children.push({ k, v: v.filter(x=>x&&typeof x==='object') });
+    else if (v && typeof v === 'object') children.push({ k, v });
+  }
+  const hasChildren = children.length > 0;
+  return (
+    <div className="ast-node">
+      <div className="ast-node-label" onClick={()=>setOpen(o=>!o)}>
+        <span className="ast-toggle">{hasChildren ? (open?'▾':'▸') : '·'}</span>
+        <span className="ast-node-type">{node.type}</span>
+        {node.name  && <span className="ast-node-val"> {node.name}</span>}
+        {node.value !== undefined && !Array.isArray(node.value) && typeof node.value !== 'object' && <span className="ast-node-val"> {String(node.value)}</span>}
+        {node.op    && <span className="ast-node-info"> [{node.op}]</span>}
+        {node.dataType && <span className="ast-node-info"> :{node.dataType}</span>}
+      </div>
+      {open && hasChildren && children.map(({k,v})=>(
+        <div key={k}>
+          <div style={{marginLeft:20,color:'var(--muted)',fontSize:11}}>{k}:</div>
+          {Array.isArray(v)
+            ? v.map((c,i)=><ASTNode key={i} node={c} depth={depth+1}/>)
+            : <ASTNode node={v} depth={depth+1}/>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════
+   SYNTAX HIGHLIGHTER
+   Converts raw C++ source text → HTML with colored spans.
+   Runs entirely in the browser, no dependencies.
+═══════════════════════════════════════════════ */
+const HL_TYPES    = new Set(['int','float','double','char','bool','void','string','auto','long','short','unsigned','signed','size_t','wchar_t']);
+const HL_KEYWORDS = new Set(['return','if','else','while','for','do','break','continue','switch','case','default',
+                              'true','false','nullptr','const','static','inline','virtual','explicit','new','delete',
+                              'class','struct','public','private','protected','namespace','using','typedef','enum',
+                              'template','typename','operator','sizeof','this','throw','try','catch','noexcept']);
+const HL_BUILTINS = new Set(['cout','cin','endl','printf','scanf','std','main']);
+
+function highlightCpp(src) {
+  // Process character by character, building HTML spans
+  let html = '';
+  let i = 0;
+  const len = src.length;
+
+  function esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function span(cls, text) {
+    return `<span class="${cls}">${esc(text)}</span>`;
+  }
+
+  while (i < len) {
+    // Preprocessor line (#include, #define, etc.)
+    if (src[i] === '#') {
+      let j = i;
+      while (j < len && src[j] !== '\n') j++;
+      // Color the directive keyword and the header separately
+      const line = src.slice(i, j);
+      const m = line.match(/^(#\s*\w+)(\s*)(.*)/);
+      if (m) {
+        html += span('hl-preproc', m[1]);
+        html += esc(m[2]);
+        // Color the header name inside < > or " "
+        const rest = m[3];
+        const hm = rest.match(/^(<[^>]*>|"[^"]*")(.*)/s);
+        if (hm) {
+          html += span('hl-string', hm[1]);
+          html += esc(hm[2]);
+        } else {
+          html += esc(rest);
+        }
+      } else {
+        html += span('hl-preproc', line);
+      }
+      i = j;
+      continue;
+    }
+
+    // Single-line comment //
+    if (src[i] === '/' && src[i+1] === '/') {
+      let j = i;
+      while (j < len && src[j] !== '\n') j++;
+      html += span('hl-comment', src.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    // Multi-line comment /* */
+    if (src[i] === '/' && src[i+1] === '*') {
+      let j = i + 2;
+      while (j < len - 1 && !(src[j] === '*' && src[j+1] === '/')) j++;
+      j = Math.min(j + 2, len);
+      html += span('hl-comment', src.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    // String literal "..."
+    if (src[i] === '"') {
+      let j = i + 1;
+      while (j < len && src[j] !== '"' && src[j] !== '\n') {
+        if (src[j] === '\\') j++;
+        j++;
+      }
+      if (j < len && src[j] === '"') j++;
+      html += span('hl-string', src.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    // Char literal '...'
+    if (src[i] === "'") {
+      let j = i + 1;
+      while (j < len && src[j] !== "'" && src[j] !== '\n') {
+        if (src[j] === '\\') j++;
+        j++;
+      }
+      if (j < len && src[j] === "'") j++;
+      html += span('hl-string', src.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    // Number literal
+    if (/\d/.test(src[i]) || (src[i] === '.' && /\d/.test(src[i+1] || ''))) {
+      let j = i;
+      // hex
+      if (src[i] === '0' && (src[i+1] === 'x' || src[i+1] === 'X')) {
+        j += 2;
+        while (j < len && /[0-9a-fA-F_]/.test(src[j])) j++;
+      } else {
+        let hasDot = false;
+        while (j < len && (/\d/.test(src[j]) || (src[j] === '.' && !hasDot) || src[j] === '_')) {
+          if (src[j] === '.') hasDot = true;
+          j++;
+        }
+        // suffix: f, l, u, ul, ll, etc.
+        while (j < len && /[fFlLuU]/.test(src[j])) j++;
+      }
+      html += span('hl-number', src.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    // Identifier / keyword / type
+    if (/[a-zA-Z_]/.test(src[i])) {
+      let j = i;
+      while (j < len && /\w/.test(src[j])) j++;
+      const word = src.slice(i, j);
+      if (HL_TYPES.has(word))         html += span('hl-type', word);
+      else if (HL_KEYWORDS.has(word)) html += span('hl-keyword', word);
+      else if (HL_BUILTINS.has(word)) html += span('hl-builtin', word);
+      else                            html += span('hl-ident', word);
+      i = j;
+      continue;
+    }
+
+    // 2-char operators
+    const two = src.slice(i, i+2);
+    if (['==','!=','<=','>=','&&','||','++','--','<<','>>','+=','-=','*=','/=','->','::'].includes(two)) {
+      html += span('hl-op', two);
+      i += 2;
+      continue;
+    }
+
+    // Single-char operators
+    if ('+-*/=<>!&|^~%?'.includes(src[i])) {
+      html += span('hl-op', src[i]);
+      i++;
+      continue;
+    }
+
+    // Punctuation
+    if (';,(){}[]:.'.includes(src[i])) {
+      html += span('hl-punct', src[i]);
+      i++;
+      continue;
+    }
+
+    // Whitespace and everything else — pass through escaped
+    html += esc(src[i]);
+    i++;
+  }
+
+  // Ensure trailing newline so the highlight div height matches textarea
+  if (!html.endsWith('\n')) html += '\n';
+  return html;
+}
+
+/* ═══════════════════════════════════════════════
+   MAIN APP
+═══════════════════════════════════════════════ */
+function App() {
+  const [src, setSrc]           = useState(SAMPLE);
+  const [result, setResult]     = useState(null);
+  const [activeTab, setActiveTab] = useState('tokens');
+  const [activePhase, setActivePhase] = useState(null);
+  const [showCFG, setShowCFG]   = useState(false);
+  const [running, setRunning]   = useState(false);
+  const taRef = useRef(null);
+
+  const lineCount = src.split('\n').length;
+  const lineNumsRef = useRef(null);
+  const hlRef = useRef(null);
+
+  // Keep line numbers and highlight layer scrolled in sync with the textarea
+  useEffect(() => {
+    const ta = taRef.current;
+    const ln = lineNumsRef.current;
+    const hl = hlRef.current;
+    if (!ta) return;
+    const onScroll = () => {
+      if (ln) ln.scrollTop = ta.scrollTop;
+      if (hl) { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; }
+    };
+    ta.addEventListener('scroll', onScroll);
+    return () => ta.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const compile = useCallback(() => {
+    setRunning(true);
+    setActivePhase('lex');
+    
+    // Set a timeout to prevent infinite loops
+    const timeoutId = setTimeout(() => {
+      setResult({ fatalError: 'Compilation timeout - code too complex or infinite loop detected' });
+      setRunning(false);
+      setActivePhase('error');
+    }, 5000);
+    
+    setTimeout(()=>{
+      try {
+        // Phase 1: Lex
+        const tokens = tokenize(src);
+        // lexErrors are assembled after parsing (to include parser-emitted lex errors too)
+        setActivePhase('parse');
+        
+        // Phase 2: Parse — Use Recursive Descent Parser
+        const rdParser = new Parser(tokens);
+        const ast    = rdParser.parseProgram();
+        
+        // Check for brace/paren/bracket balance (syntax errors)
+        let braceCount = 0, parenCount = 0, bracketCount = 0;
+        let lastBraceLine = 1, lastParenLine = 1, lastBracketLine = 1;
+        for (const t of tokens) {
+          if (t.value === '{') { braceCount++; lastBraceLine = t.line; }
+          if (t.value === '}') { braceCount--; lastBraceLine = t.line; }
+          if (t.value === '(') { parenCount++; lastParenLine = t.line; }
+          if (t.value === ')') { parenCount--; lastParenLine = t.line; }
+          if (t.value === '[') { bracketCount++; lastBracketLine = t.line; }
+          if (t.value === ']') { bracketCount--; lastBracketLine = t.line; }
+        }
+        const structureErrors = [];
+        if (braceCount > 0) structureErrors.push({ msg: `Syntax error: ${braceCount} unclosed '{' brace(s)`, line: lastBraceLine, col: 1 });
+        if (braceCount < 0) structureErrors.push({ msg: `Syntax error: ${-braceCount} extra '}' brace(s) without matching '{'`, line: lastBraceLine, col: 1 });
+        if (parenCount > 0) structureErrors.push({ msg: `Syntax error: ${parenCount} unclosed '(' parenthesis/parentheses`, line: lastParenLine, col: 1 });
+        if (parenCount < 0) structureErrors.push({ msg: `Syntax error: ${-parenCount} extra ')' parenthesis without matching '('`, line: lastParenLine, col: 1 });
+        if (bracketCount > 0) structureErrors.push({ msg: `Syntax error: ${bracketCount} unclosed '[' bracket(s)`, line: lastBracketLine, col: 1 });
+        if (bracketCount < 0) structureErrors.push({ msg: `Syntax error: ${-bracketCount} extra ']' bracket(s) without matching '['`, line: lastBracketLine, col: 1 });
+
+        // ── Sort rdParser.errors into the correct buckets by message prefix ──
+        // The parser may emit "Lexical error:" (from ERROR tokens) or
+        // "Semantic error:" (from type/name checks) mixed in with syntax errors.
+        const parserLexErrors   = [];
+        const parserSyntaxErrors = [];
+        const parserSemErrors   = [];
+        for (const e of rdParser.errors) {
+          const m = e.msg || '';
+          if (m.startsWith('Lexical'))  parserLexErrors.push(e);
+          else if (m.startsWith('Semantic')) parserSemErrors.push(e);
+          else                          parserSyntaxErrors.push(e);
+        }
+
+        // Merge into the right arrays
+        const lexErrors  = [...(tokenize.lastErrors || []), ...parserLexErrors];
+        const parseErrors = [...parserSyntaxErrors, ...structureErrors];
+        // parserSemErrors will be merged into sem.errors below
+        const hasParseErrors = parseErrors.length > 0 || lexErrors.length > 0;
+        setActivePhase('sem');
+        
+        // Phase 3: Semantic (skip when parse or lex errors exist)
+        const sem = hasParseErrors ? { includes: [], symTable: [], errors: [], warnings: [] } : semanticAnalysis(ast, tokens);
+        // Merge any semantic-prefixed errors the parser emitted into sem.errors
+        if (parserSemErrors.length > 0) {
+          sem.errors = [...parserSemErrors, ...sem.errors];
+        }
+        setActivePhase('tac');
+        
+        // Phase 4: TAC - Skip when parse/lex/semantic errors exist or symbol errors
+        let rawTAC = [];
+        let optTAC = [];
+        const hasSymbolErrors = sem.symTable.some(s => s.status === "error");
+        if (!hasParseErrors && sem.errors.length === 0 && !hasSymbolErrors) {
+          const gen    = new TACGen();
+          rawTAC = gen.genProgram(ast);
+          optTAC = optimizeTAC(rawTAC);
+        }
+
+        const newResult = { tokens, ast: hasParseErrors ? null : ast, derivation: rdParser.derivation, parseTable: rdParser.derivation, ...sem, rawTAC, optTAC, parseErrors, lexErrors };
+        setResult(newResult);
+        const hasErrorsNow = newResult.errors?.length > 0 || newResult.parseErrors?.length > 0 || newResult.lexErrors?.length > 0;
+        if (hasErrorsNow) setActiveTab('errors');
+        setActivePhase('done');
+        clearTimeout(timeoutId);
+      } catch(e) {
+        clearTimeout(timeoutId);
+        setResult({ fatalError: e.message });
+        setActivePhase('error');
+      }
+      setRunning(false);
+    }, 50);
+  }, [src]);
+
+  // Removed auto-compile to prevent infinite loop - compile on button click only
+
+  const tokenClass = t => {
+    switch(t.type) {
+      case 'KEYWORD':  return 'tok-keyword';
+      case 'TYPE':     return 'tok-type';
+      case 'IDENT':    return 'tok-ident';
+      case 'NUMBER':   return 'tok-literal';
+      case 'STRING':   return 'tok-string';
+      case 'CHAR_LIT': return 'tok-literal';
+      case 'OP':       return 'tok-op';
+      case 'PUNCT':    return 'tok-punct';
+      case 'PREPROC':  return 'tok-preproc';
+      case 'COMMENT':  return 'tok-comment';
+      case 'ERROR':    return 'tok-error';
+      default:         return '';
+    }
+  };
+
+  const phases = [
+    { id:'cfg',      icon:'📜', label:'CFG',      color:'var(--accent5)' },
+    { id:'lex',      icon:'🔤', label:'Lexer',    color:'var(--accent2)' },
+    { id:'parse',    icon:'🌳', label:'Parser',   color:'var(--accent3)' },
+    { id:'sem',      icon:'🔍', label:'Semantic', color:'var(--accent4)' },
+    { id:'tac',      icon:'⚙️', label:'TAC',      color:'var(--accent)'  },
+  ];
+
+  const hasErrors = result && (result.errors?.length > 0 || result.parseErrors?.length > 0 || result.lexErrors?.length > 0);
+  const allErrors = result ? [...(result.lexErrors||[]), ...(result.parseErrors||[]), ...(result.errors||[])] : [];
+
+  const TABS = [
+    { id:'tokens',  label:'Tokens',     dot:'var(--accent2)' },
+    { id:'ast',     label:'AST',        dot:'var(--accent3)' },
+    { id:'deriv',   label:'Parse Table', dot:'var(--accent5)' },
+    { id:'sym',     label:'Semantics',  dot:'var(--accent4)' },
+    { id:'tac',     label:'TAC',        dot:'var(--accent)'  },
+    { id:'errors',  label:'Errors',     dot:'var(--error)'   },
+  ];
+
+  const renderTACLine = (l, i) => {
+    if (!l) return null;
+    if (l.kind==='blank')  return <div key={i} style={{height:8}}/>;
+    if (l.kind==='label')  return <div key={i} className="tac-label">{l.label || l.text}</div>;
+    if (l.kind==='begin'||l.kind==='end') return <div key={i} style={{color:'var(--muted)',fontStyle:'italic'}}>{l.text}</div>;
+    const style = l.dead ? {opacity:0.35,textDecoration:'line-through'} : l.folded ? {color:'var(--accent)'} : {};
+    let displayText = l.text || l.label || '';
+    // Remove inline comments if they exist
+    displayText = displayText.replace(/\s*\/\/.*$/, '');
+    const annotation = l.dead ? ' // dead' : l.folded ? ' // folded' : '';
+    return <div key={i} style={style}>{displayText}{annotation}</div>;
+  };
+
+  return (
+    <div className="app">
+      {/* Title bar */}
+      <div className="titlebar">
+        <div className="titlebar-dots">
+          <div className="dot red"/><div className="dot yellow"/><div className="dot green"/>
+        </div>
+        <div className="titlebar-name">CXX <span>Compiler</span> — Educational Suite</div>
+        <div className="titlebar-right">
+          {result && !hasErrors && <div className="status-chip">✓ Compiled OK</div>}
+          {result && hasErrors  && <div className="status-chip" style={{borderColor:'rgba(240,90,74,0.4)',color:'var(--error)',background:'rgba(240,90,74,0.08)'}}>⚠ {allErrors.length} Error{allErrors.length>1?'s':''}</div>}
+        </div>
+      </div>
+
+      {/* Phase bar */}
+      <div className="phasebar">
+        {phases.map((ph, idx) => (
+          <React.Fragment key={ph.id}>
+            <div
+              className={`phase-item ${activePhase==='done'?'done':''} ${activePhase==='error'&&ph.id==='sem'?'error':''}`}
+              onClick={()=> ph.id==='cfg' ? setShowCFG(true) : setActiveTab(ph.id==='tac'?'tac':ph.id==='sem'?'sym':ph.id==='parse'?'ast':ph.id==='lex'?'tokens':'tokens')}
+              title={ph.id==='cfg'?'View Context-Free Grammar':'Jump to '+ph.label}
+            >
+              <div className="phase-icon">{ph.icon}</div>
+              <span className="phase-label" style={activePhase==='done'?{color:ph.color}:{}}>{ph.label}</span>
+              {running && idx===0 && <div className="phase-badge"/>}
+            </div>
+            {idx < phases.length-1 && <span className="phase-arrow">→</span>}
+          </React.Fragment>
+        ))}
+        <div style={{marginLeft:'auto', display:'flex', gap:8}}>
+          <button className="btn" onClick={()=>setShowCFG(true)}>📜 View CFG</button>
+        </div>
+      </div>
+
+      {/* Main content */}
+      <div className="main">
+        {/* Editor */}
+        <div className="editor-pane">
+          <div className="pane-header">
+            <span className="pane-title">📄 Source — C++</span>
+            <div className="pane-actions">
+              <button className="btn danger" onClick={()=>{setSrc('');setResult(null);setActivePhase(null);}}>Clear</button>
+              <button className="btn" onClick={()=>setSrc(SAMPLE)}>Sample</button>
+            </div>
+          </div>
+          <div className="editor-wrapper">
+            <div className="line-numbers" ref={lineNumsRef} style={{overflowY:'hidden'}}>
+              {Array.from({length: lineCount}, (_,i) => (
+                <div key={i} className="line-num">{i+1}</div>
+              ))}
+            </div>
+            {/* Syntax highlight layer — behind the textarea */}
+            <pre
+              ref={hlRef}
+              className="code-highlight"
+              aria-hidden="true"
+              dangerouslySetInnerHTML={{ __html: highlightCpp(src) }}
+            />
+            {/* Transparent textarea on top for input */}
+            <textarea
+              ref={taRef}
+              className="code-input"
+              value={src}
+              onChange={e=>setSrc(e.target.value)}
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="off"
+              onKeyDown={e=>{ if(e.key==='Tab'){e.preventDefault(); const s=e.target.selectionStart; setSrc(v=>v.slice(0,s)+'    '+v.slice(e.target.selectionEnd)); setTimeout(()=>{taRef.current.selectionStart=taRef.current.selectionEnd=s+4;},0);} }}
+              placeholder="// Enter your C++ code here..."
+            />
+          </div>
+          <div className="run-bar">
+            <button className="btn primary" onClick={compile} disabled={running}>
+              {running ? '⏳ Compiling…' : '▶ Compile'}
+            </button>
+            {running && <div className="spinner"/>}
+            <span className="run-info">{lineCount} lines · {src.length} chars</span>
+          </div>
+        </div>
+
+        {/* Output */}
+        <div className="output-pane">
+          <div className="tabs">
+            {TABS.map(t=>(
+              <div key={t.id} className={`tab ${activeTab===t.id?'active':''}`} onClick={()=>setActiveTab(t.id)}>
+                <div className="tab-dot" style={{background: activeTab===t.id ? t.dot : 'var(--border2)'}}/>
+                {t.label}
+              </div>
+            ))}
+          </div>
+
+          <div className="tab-content">
+            {!result && (
+              <div className="placeholder">
+                <div className="placeholder-icon">⚡</div>
+                <div className="placeholder-text">Write or paste C++ code on the left, then click <strong>Compile</strong> to run all phases.</div>
+              </div>
+            )}
+
+            {result?.fatalError && (
+              <div className="err-item"><div className="err-msg">Fatal: {result.fatalError}</div></div>
+            )}
+
+            {result && !result.fatalError && (
+              <>
+                {/* TOKENS */}
+                {activeTab==='tokens' && (
+                  <table className="token-table">
+                    <thead><tr><th>#</th><th>Token</th><th>Type</th><th>Line</th><th>Col</th></tr></thead>
+                    <tbody>
+                      {result.tokens.map((t,i)=>(
+                        <tr key={i}>
+                          <td style={{color:'var(--muted)'}}>{i+1}</td>
+                          <td><code className={tokenClass(t)}>{t.value}</code></td>
+                          <td style={{color:'var(--muted)'}}>{t.type}</td>
+                          <td style={{color:'var(--muted)'}}>{t.line}</td>
+                          <td style={{color:'var(--muted)'}}>{t.col}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+
+                {/* AST */}
+                {activeTab==='ast' && (
+                  <div className="ast-wrap">
+                    <div className="tac-section-title">Abstract Syntax Tree (JSON view — click nodes to expand)</div>
+                    <ASTNode node={result.ast} depth={0}/>
+                    <div className="tac-section-title" style={{marginTop:20}}>Raw JSON</div>
+                    <pre style={{fontSize:11,color:'var(--muted)',overflow:'auto',maxHeight:300}}>{JSON.stringify(result.ast,null,2)}</pre>
+                  </div>
+                )}
+
+                {/* DERIVATION / PARSE TABLE */}
+                {activeTab==='deriv' && (
+                  <div>
+                    <div className="tac-section-title">LR Parse Table — Bottom-Up Analysis (Shift-Reduce)</div>
+                    {result.parseTable && result.parseTable.length===0
+                      ? <div style={{color:'var(--muted)',fontSize:12}}>No parse steps recorded.</div>
+                      : (
+                        <table style={{width:'100%', borderCollapse:'collapse', fontSize:12, marginBottom:16}}>
+                          <thead style={{background:'var(--surface)', position:'sticky', top:0}}>
+                            <tr>
+                              <th style={{textAlign:'left', padding:'8px', borderBottom:'1px solid var(--border)', color:'var(--muted)'}}>Step</th>
+                              <th style={{textAlign:'left', padding:'8px', borderBottom:'1px solid var(--border)', color:'var(--muted)'}}>ACTION</th>
+                              <th style={{textAlign:'left', padding:'8px', borderBottom:'1px solid var(--border)', color:'var(--muted)'}}>Rule / Symbol</th>
+                              <th style={{textAlign:'left', padding:'8px', borderBottom:'1px solid var(--border)', color:'var(--muted)'}}>Parse Stack</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {result.parseTable.map((d, i) => {
+                              const actionColor = d.action === 'SHIFT' ? 'var(--accent2)' : 
+                                                d.action === 'REDUCE' ? 'var(--accent3)' : 
+                                                d.action === 'ACCEPT' ? 'var(--accent)' : 'var(--muted)';
+                              return (
+                                <tr key={i} style={{borderBottom:'1px solid var(--border)'}}>
+                                  <td style={{padding:'6px 8px', color:'var(--muted)'}}>{i+1}</td>
+                                  <td style={{padding:'6px 8px', color: actionColor, fontWeight:600}}>{d.action}</td>
+                                  <td style={{padding:'6px 8px', color:'var(--accent3)', fontFamily:'var(--mono)', fontSize:11}}>
+                                    {d.rule || d.symbol || '—'}
+                                  </td>
+                                  <td style={{padding:'6px 8px', color:'var(--accent2)', fontFamily:'var(--mono)', fontSize:10, maxWidth:300, overflow:'auto'}}>
+                                    {d.stack || '[ $ ]'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )
+                    }
+                    <div className="tac-section-title" style={{marginTop:20}}>Derivation Summary</div>
+                    <div style={{fontSize:12, color:'var(--text)', lineHeight:1.8}}>
+                      {result.parseTable && result.parseTable.length > 0 ? (
+                        <>
+                          <div style={{marginBottom:8}}>
+                            <strong style={{color:'var(--accent2)'}}>Shift Operations:</strong> {result.parseTable.filter(d => d.action === 'SHIFT').length}
+                          </div>
+                          <div style={{marginBottom:8}}>
+                            <strong style={{color:'var(--accent3)'}}>Reduce Operations:</strong> {result.parseTable.filter(d => d.action === 'REDUCE').length}
+                          </div>
+                          <div>
+                            <strong style={{color:result.parseTable.some(d => d.action === 'ACCEPT') ? 'var(--accent)' : 'var(--error)'}}>
+                              Status: {result.parseTable.some(d => d.action === 'ACCEPT') ? '✓ ACCEPTED' : '✗ REJECTED'}
+                            </strong>
+                          </div>
+                        </>
+                      ) : (
+                        <div style={{color:'var(--muted)'}}>No parse trace available.</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* SYMBOL TABLE */}
+                {activeTab==='sym' && (
+                  <div>
+                    <div className="tac-section-title">Symbol Table</div>
+                    {result.includes?.length>0 && (
+                      <div style={{marginBottom:12}}>
+                        <div className="tac-section-title">Included Libraries</div>
+                        {result.includes.map((inc,i)=>(
+                          <div key={i} style={{fontSize:12,padding:'3px 0',color:'var(--accent3)'}}>
+                            {inc.directive} {inc.lib && <span className="tag tag-ok">{inc.lib}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <table className="sym-table">
+                      <thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Scope</th><th>Value/Init</th><th>Status</th></tr></thead>
+                      <tbody>
+                        {result.symTable.map(s=>(
+                          <tr key={s.id}>
+                            <td style={{color:'var(--muted)'}}>{s.id}</td>
+                            <td className="sym-type">{s.name}</td>
+                            <td style={{color:'var(--accent3)'}}>{s.dataType}</td>
+                            <td className="sym-scope">{s.scope}</td>
+                            <td className="sym-val">{s.value}</td>
+                            <td><span className={s.status==='ok'?'sym-ok':'sym-err'}>{s.status==='ok'?'✓':'✗'}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {result.warnings?.length>0 && (
+                      <>
+                        <div className="tac-section-title" style={{marginTop:16}}>Semantic Warnings</div>
+                        <div className="err-list">
+                          {result.warnings.map((w,i)=><div key={i} className="err-item warn"><div className="err-msg">{w.msg}</div></div>)}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* TAC */}
+                {activeTab==='tac' && (
+                  <div>
+                    <div className="tac-section-title">Unoptimized Three-Address Code</div>
+                    <div className="tac-block">
+                      {result.rawTAC.map((l,i) => renderTACLine(l,i))}
+                    </div>
+                    <div className="tac-section-title" style={{marginTop:20}}>
+                      Optimized TAC — Constant Folding · Propagation · CSE · Strength Reduction · Dead Code Elimination
+                    </div>
+                    <div style={{display:'flex',gap:16,marginBottom:10,flexWrap:'wrap'}}>
+                      {[
+                        {color:'var(--accent)',  label:'● Folded / Propagated'},
+                        {color:'var(--accent2)', label:'● CSE'},
+                        {color:'var(--accent3)', label:'● Strength Reduced'},
+                        {color:'var(--error)',   label:'● Dead (eliminated)'},
+                      ].map((b,i)=>(
+                        <span key={i} style={{fontSize:10,color:b.color,letterSpacing:'0.05em'}}>{b.label}</span>
+                      ))}
+                    </div>
+                    <div className="tac-block">
+                      {result.optTAC.map((l,i) => {
+                        if (!l) return null;
+                        if (l.kind==='blank') return <div key={i} style={{height:8}}/>;
+                        if (l.kind==='label') return <div key={i} className="tac-label">{l.label||l.text}</div>;
+                        if (l.kind==='begin'||l.kind==='end') return <div key={i} style={{color:'var(--muted)',fontStyle:'italic'}}>{l.text}</div>;
+                        const isDead   = l.dead;
+                        const isCSE    = !isDead && l.folded && (l.text||'').includes('CSE');
+                        const isStrength = !isDead && l.folded && (l.text||'').includes('strength');
+                        const isFolded = !isDead && !isCSE && !isStrength && l.folded;
+                        const color = isDead ? 'var(--error)' : isCSE ? 'var(--accent2)' : isStrength ? 'var(--accent3)' : isFolded ? 'var(--accent)' : 'var(--text)';
+                        const style = isDead
+                          ? {opacity:0.4, textDecoration:'line-through', color}
+                          : {color};
+                        const tag = isDead ? '[DEAD] ' : isCSE ? '[CSE]  ' : isStrength ? '[STR]  ' : isFolded ? '[OPT]  ' : '       ';
+                        let displayText = (l.text||'').replace(/\s*\/\/.*$/, '');
+                        const comment   = (l.text||'').match(/\/\/(.*)/)?.[1]?.trim() || '';
+                        return (
+                          <div key={i} style={style}>
+                            <span style={{color:'var(--muted)',fontSize:10,marginRight:6}}>{tag}</span>
+                            {displayText}
+                            {comment && <span style={{color:'var(--muted)',fontSize:10,marginLeft:8}}>// {comment}</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="tac-section-title" style={{marginTop:16}}>Optimization Summary</div>
+                    <div style={{fontSize:12,lineHeight:2}}>
+                      {[
+                        {label:'Constant Folded / Propagated', color:'var(--accent)',  count: result.optTAC.filter(l=>l.folded&&!l.dead&&!(l.text||'').includes('CSE')&&!(l.text||'').includes('strength')).length},
+                        {label:'Common Subexpressions Reused', color:'var(--accent2)', count: result.optTAC.filter(l=>l.folded&&(l.text||'').includes('CSE')).length},
+                        {label:'Strength Reductions',          color:'var(--accent3)', count: result.optTAC.filter(l=>l.folded&&(l.text||'').includes('strength')).length},
+                        {label:'Dead Instructions Eliminated', color:'var(--error)',   count: result.optTAC.filter(l=>l.dead).length},
+                      ].map((s,i)=>(
+                        <div key={i}>
+                          <span style={{color:s.color,fontWeight:600}}>{s.count}</span>
+                          <span style={{color:'var(--muted)',marginLeft:8}}>{s.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* ERRORS */}
+                {activeTab==='errors' && (
+                  <div>
+                    {/* Lexical Errors */}
+                    <div className="tac-section-title">
+                      🔤 Lexical Errors ({result.lexErrors?.length||0})
+                    </div>
+                    {!result.lexErrors?.length
+                      ? <div style={{color:'var(--accent)',fontSize:12,marginBottom:12}}>✓ No lexical errors.</div>
+                      : <div className="err-list" style={{marginBottom:12}}>
+                          {[...(result.lexErrors||[])].sort((a,b)=>(a.line||0)-(b.line||0)).map((e,i)=>(
+                            <div key={i} className="err-item">
+                              <div className="err-loc">Line {e.line}{e.col ? `, Col ${e.col}` : ''}</div>
+                              <div className="err-msg">{e.msg}</div>
+                            </div>
+                          ))}
+                        </div>
+                    }
+
+                    {/* Syntax / Parse Errors */}
+                    <div className="tac-section-title">
+                      🌳 Syntax Errors ({result.parseErrors?.length||0})
+                    </div>
+                    {!result.parseErrors?.length
+                      ? <div style={{color:'var(--accent)',fontSize:12,marginBottom:12}}>✓ No syntax errors.</div>
+                      : <div className="err-list" style={{marginBottom:12}}>
+                          {[...(result.parseErrors||[])].sort((a,b)=>(a.line||0)-(b.line||0)).map((e,i)=>(
+                            <div key={i} className="err-item">
+                              <div className="err-loc">Line {e.line}{e.col ? `, Col ${e.col}` : ''}</div>
+                              <div className="err-msg">{e.msg}</div>
+                            </div>
+                          ))}
+                        </div>
+                    }
+
+                    {/* Semantic Errors */}
+                    <div className="tac-section-title">
+                      🔍 Semantic Errors ({result.errors?.length||0})
+                    </div>
+                    {!result.errors?.length
+                      ? <div style={{color:'var(--accent)',fontSize:12,marginBottom:12}}>✓ No semantic errors.</div>
+                      : <div className="err-list" style={{marginBottom:12}}>
+                          {[...(result.errors||[])].sort((a,b)=>(a.line||0)-(b.line||0)).map((e,i)=>(
+                            <div key={i} className="err-item">
+                              <div className="err-loc">Line {e.line||'?'}{e.col ? `, Col ${e.col}` : ''}</div>
+                              <div className="err-msg">{e.msg}</div>
+                            </div>
+                          ))}
+                        </div>
+                    }
+
+                    {/* Warnings */}
+                    {result.warnings?.length > 0 && <>
+                      <div className="tac-section-title">⚠ Warnings ({result.warnings.length})</div>
+                      <div className="err-list">
+                        {result.warnings.map((w,i)=>(
+                          <div key={i} className="err-item warn">
+                            <div className="err-loc">Line {w.line||'?'}</div>
+                            <div className="err-msg">{w.msg}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </>}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* CFG Modal */}
+      {showCFG && (
+        <div className="modal-backdrop" onClick={()=>setShowCFG(false)}>
+          <div className="modal" onClick={e=>e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">📜 Context-Free Grammar</span>
+              <button className="close-btn" onClick={()=>setShowCFG(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p style={{color:'var(--muted)',fontSize:11,marginBottom:16}}>
+                CFG for C++ functions, expressions, I/O (cout/cin), and control flow.
+                <br/>Terminals are shown in <span className="cfg-prod"><span className="t">orange</span></span>, non-terminals in <span className="cfg-prod"><span className="nt">blue</span></span>.
+              </p>
+              {CFG_RULES.map((r,i)=>(
+                <div key={i} className="cfg-rule">
+                  <span className="cfg-nt">{r.nt}</span>
+                  <span className="cfg-arrow">→</span>
+                  <span className="cfg-prod">
+                    {r.prod.map((p,j)=>(
+                      <span key={j}>
+                        {p.split(/(\b[a-z_][a-z_]*\b|[A-Z][A-Za-z]+)/g).map((chunk,k)=> {
+                          if (/^[A-Z][A-Za-z]+$/.test(chunk)) return <span key={k} className="nt">{chunk}</span>;
+                          if (/^[a-z_]+$/.test(chunk) && !['ε','|'].includes(chunk)) return <span key={k} className="t">{chunk}</span>;
+                          return <span key={k} style={{color:'var(--muted)'}}>{chunk}</span>;
+                        })}
+                        {j<r.prod.length-1 && ' '}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.render(<App/>, document.getElementById('root'));
+</script>
+</body>
+</html>
