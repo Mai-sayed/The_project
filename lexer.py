@@ -146,10 +146,12 @@ class Lexer:
                     start_line = line_no
                 # Replace comment with spaces/newlines to preserve line numbers
                 j = i + 2
-                while j < len(source) - 1:
-                    if source[j:j+2] == "*/":
+                found_end = False
+                while j < len(source):
+                    if j < len(source) - 1 and source[j:j+2] == "*/":
                         j += 2
                         start_line = None
+                        found_end = True
                         break
                     if source[j] == '\n':
                         result.append('\n')
@@ -157,9 +159,10 @@ class Lexer:
                     else:
                         result.append(' ')
                     j += 1
-                if j >= len(source) - 1 and start_line is not None:
-                    # Unterminated comment
-                    raise LexError("Unterminated multi-line comment", start_line, 1)
+                
+                # Check if comment was never closed
+                if not found_end and start_line is not None:
+                    raise LexError("Unterminated multi-line comment /* without closing */", start_line, 1)
                 i = j
             else:
                 result.append(source[i])
@@ -246,6 +249,18 @@ class Lexer:
                             break
                         j += 1
                     num_str = line[i:j]
+                
+                # Check for invalid identifier (number immediately followed by letter/underscore)
+                if j < len(line) and (line[j].isalpha() or line[j] == "_"):
+                    # Find the end of the invalid identifier
+                    k = j
+                    while k < len(line) and (line[k].isalnum() or line[k] == "_"):
+                        k += 1
+                    invalid_ident = line[i:k]
+                    self.errors.append(LexError(f"Invalid identifier '{invalid_ident}' - identifiers cannot start with digits", line_no, i + 1))
+                    self.tokens.append(Token(TK.ERROR, invalid_ident, line_no, i + 1))
+                    i = k
+                    continue
                 
                 # Validate the number
                 if is_hex:

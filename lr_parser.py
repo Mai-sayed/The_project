@@ -230,10 +230,23 @@ class LRParser:
     def _parse_stmt(self) -> Dict[str, Any]:
         """Stmt → VarDecl | ExprStmt | ReturnStmt | CoutStmt | CinStmt"""
         t = self._peek()
+        
+        # Check for std::cout or std::cin
+        if t.kind is TK.IDENT and t.value == "std":
+            next_tok = self._peek(1)
+            if next_tok.kind is TK.OP and next_tok.value == "::":
+                third_tok = self._peek(2)
+                if third_tok.kind is TK.IDENT:
+                    if third_tok.value == "cout":
+                        return self._parse_cout(qualified=True)
+                    elif third_tok.value == "cin":
+                        return self._parse_cin(qualified=True)
+        
+        # Check for unqualified cout or cin
         if t.kind is TK.IDENT and t.value == "cout":
-            return self._parse_cout()
+            return self._parse_cout(qualified=False)
         if t.kind is TK.IDENT and t.value == "cin":
-            return self._parse_cin()
+            return self._parse_cin(qualified=False)
         if t.kind is TK.KEYWORD:
             if t.value == "return": return self._parse_return()
             if t.value in ("if", "while", "for", "do"):
@@ -250,21 +263,32 @@ class LRParser:
         self._pos += 1
         return node("Unknown", value=t.value)
 
-    def _parse_cout(self) -> Dict[str, Any]:
-        """CoutStmt → cout (<< Expr)+ ;"""
-        self._consume(TK.IDENT)  # "cout"
+    def _parse_cout(self, qualified: bool = False) -> Dict[str, Any]:
+        """CoutStmt → cout (<< Expr)+ ; | std::cout (<< Expr)+ ;"""
+        if qualified:
+            self._consume(TK.IDENT)  # "std"
+            self._consume(TK.OP, "::")
+            self._consume(TK.IDENT)  # "cout"
+        else:
+            self._consume(TK.IDENT)  # "cout"
         args: List[Dict] = []
         while self._match(TK.OP, "<<"):
             self._consume(TK.OP, "<<")
             args.append(self._parse_expr())
         self._consume(TK.PUNCT, ";")
         
-        self._reduce("CoutStmt → cout (<< Expr)+ ;")
-        return node("CoutStmt", args=args)
+        rule = "CoutStmt → std::cout (<< Expr)+ ;" if qualified else "CoutStmt → cout (<< Expr)+ ;"
+        self._reduce(rule)
+        return node("CoutStmt", args=args, qualified=qualified)
 
-    def _parse_cin(self) -> Dict[str, Any]:
-        """CinStmt → cin (>> id)+ ;"""
-        self._consume(TK.IDENT)  # "cin"
+    def _parse_cin(self, qualified: bool = False) -> Dict[str, Any]:
+        """CinStmt → cin (>> id)+ ; | std::cin (>> id)+ ;"""
+        if qualified:
+            self._consume(TK.IDENT)  # "std"
+            self._consume(TK.OP, "::")
+            self._consume(TK.IDENT)  # "cin"
+        else:
+            self._consume(TK.IDENT)  # "cin"
         variables: List[str] = []
         while self._match(TK.OP, ">>"):
             self._consume(TK.OP, ">>")
@@ -273,8 +297,9 @@ class LRParser:
                 variables.append(id_tok.value)
         self._consume(TK.PUNCT, ";")
         
-        self._reduce("CinStmt → cin (>> id)+ ;")
-        return node("CinStmt", variables=variables)
+        rule = "CinStmt → std::cin (>> id)+ ;" if qualified else "CinStmt → cin (>> id)+ ;"
+        self._reduce(rule)
+        return node("CinStmt", variables=variables, qualified=qualified)
 
     def _parse_using_directive(self) -> Optional[Dict[str, Any]]:
         """UsingDirective → using namespace id ;"""

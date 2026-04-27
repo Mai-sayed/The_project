@@ -113,11 +113,16 @@ class SemanticAnalyser:
             decl.get("type") == "UsingDirective" and decl.get("namespace") == "std"
             for decl in ast.get("declarations", [])
         )
+        
+        # Check if code uses qualified std::cout or std::cin
+        uses_qualified_io = self._ast_uses_qualified_io(ast)
+        
         if self._ast_uses_io(ast):
             if not any(inc.get("lib") == "iostream" for inc in includes):
                 self._error("Missing '#include <iostream>' required for cin/cout usage")
-            if not using_std:
-                self._error("Missing 'using namespace std;' required for cin/cout usage")
+            # Only require 'using namespace std;' if NOT using qualified std::cout/cin
+            if not using_std and not uses_qualified_io:
+                self._error("Missing 'using namespace std;' required for cin/cout usage (or use std::cout/std::cin)")
 
         # Global declarations
         for decl in ast.get("declarations", []):
@@ -182,6 +187,32 @@ class SemanticAnalyser:
             stmt_uses_io(decl) for decl in ast.get("declarations", [])
             if decl.get("type") != "UsingDirective"
         ) or any(fn_uses_io(fn) for fn in ast.get("functions", []))
+
+    def _ast_uses_qualified_io(self, ast: Dict[str, Any]) -> bool:
+        """Check if the AST uses qualified std::cout or std::cin"""
+        def stmt_uses_qualified_io(stmt: Optional[Dict[str, Any]]) -> bool:
+            if not stmt:
+                return False
+            if stmt.get("type") in ("CoutStmt", "CinStmt"):
+                return stmt.get("qualified", False)
+            if stmt.get("type") == "VarDecl":
+                return False
+            return False
+
+        def block_uses_qualified_io(block: Optional[Dict[str, Any]]) -> bool:
+            if not block:
+                return False
+            return any(stmt_uses_qualified_io(s) for s in block.get("statements", []))
+
+        def fn_uses_qualified_io(fn: Optional[Dict[str, Any]]) -> bool:
+            if not fn:
+                return False
+            return block_uses_qualified_io(fn.get("body"))
+
+        return any(
+            stmt_uses_qualified_io(decl) for decl in ast.get("declarations", [])
+            if decl.get("type") != "UsingDirective"
+        ) or any(fn_uses_qualified_io(fn) for fn in ast.get("functions", []))
 
     def _expr_uses_io(self, expr: Optional[Dict[str, Any]]) -> bool:
         if not expr:
